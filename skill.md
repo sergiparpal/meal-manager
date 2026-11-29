@@ -353,18 +353,24 @@ After each action, the tool response gives you `next_actions` and `instructions`
 
 **5. Recalculation**
 
-If `recalculation_needed` is `true` (happens when removing an essential ingredient), generate a new ranked list and call `init_ingredient_session` again, **passing the existing `session_id`** and the same `dish_name`, unless the user has agreed to a new name (see *Dish names*). The session is reset in place — the same id keeps working. Warn the user:
-
-> "You've removed potatoes from the omelette. I'm going to regenerate the suggestions..."
+If `recalculation_needed` is `true` (happens when removing an essential ingredient), generate a new ranked list and call `init_ingredient_session` again, **passing the existing `session_id`** and the same `dish_name`, unless the user has agreed to a new name (see *Dish names*). The session is reset in place — the same id keeps working.
 
 ```json
 {
   "session_id": "the-same-id-as-before",
   "dish_name": "potato omelette",
-  "ingredients": ["eggs", "onion", "oil"],
-  "is_essential": [true, false, false]
+  "ingredients": ["eggs", "onion", "oil", "cheese"],
+  "is_essential": [true, false, false, false]
 }
 ```
+
+Then say what changed and show the new state, as in step 2. The new list can select different ingredients than the old one, so name everything that is selected now, not only what changed:
+
+> You've removed potatoes from the omelette, so I've regenerated the suggestions.
+> 
+> Selected: eggs, onion, oil
+> 
+> I suggest: **cheese** (optional). Should I add it?
 
 **6. Finalization**
 
