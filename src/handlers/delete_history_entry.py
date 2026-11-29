@@ -1,10 +1,17 @@
 """Tool: delete_history_entry — undo a cook registration."""
 
 import logging
+from datetime import date
 
 from .. import data_lock
 from ..repositories import fridge_repo, history_repo
-from ._common import MAX_PORTION_COUNT, normalize_dish_name, require_arg, tool_handler
+from ._common import (
+    MAX_PORTION_COUNT,
+    normalize_dish_name,
+    parse_cook_date,
+    require_arg,
+    tool_handler,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -18,14 +25,24 @@ SCHEMA = {
         "back one cook, not the dish's whole history — earlier cooks stay on "
         "record, and the retracted one remains visible through "
         "list_cooking_history. Call it again to take back the one before it. "
-        "Pass restore_fridge when the meal didn't happen, to put back in the "
-        "fridge what that cook used."
+        "Pass date to take back the cook of that day instead, such as a past "
+        "meal the user just recorded while a newer cook of the dish is on "
+        "record. Pass restore_fridge when the meal didn't happen, to put back "
+        "in the fridge what that cook used."
     ),
     "type": "object",
     "properties": {
         "dish_name": {
             "type": "string",
-            "description": "exact dish name whose latest cook should be retracted",
+            "description": "exact dish name whose cook should be retracted",
+        },
+        "date": {
+            "type": "string",
+            "description": (
+                "ISO date (YYYY-MM-DD) of the cook to take back, when the user "
+                "means one other than the most recent. Leave it out to take "
+                "back the most recent cook."
+            ),
         },
         "restore_fridge": {
             "type": "boolean",
@@ -50,6 +67,38 @@ def _describe_restored(restored: dict) -> str:
     return ", ".join(parts)
 
 
+# How many days with a cook a "no cook that day" reply names, latest first.
+_DAYS_NAMED = 5
+
+
+def _nothing_to_take_back(name: str, raw_name: str, cooked_on: str | None) -> LookupError:
+    """Say why there was no cook to retract, as precisely as the log allows."""
+    if history_repo.damaged():
+        # Otherwise the user hears that the cook was never recorded, when it
+        # may well be in the file that could not be read.
+        return LookupError(
+            "The cooking history file (history.json) is damaged and could "
+            f"not be read, so there is no cook of '{name}' to take back. "
+            "Tell the user."
+        )
+    if cooked_on is not None:
+        cooks = [e for e in history_repo.load_events() if e.dish_name == name]
+        if any(e.cooked_on == cooked_on for e in cooks):
+            # Retraction would have found it if it still counted.
+            return LookupError(f"The cook of '{name}' on {cooked_on} was already taken back.")
+        on_record = sorted({e.cooked_on for e in cooks if e.active}, reverse=True)
+        if on_record:
+            # Most likely a day off ("the day before yesterday"): naming the
+            # latest days on record lets the agent pick the cook the user meant.
+            earlier = len(on_record) - _DAYS_NAMED
+            more = f", and {earlier} earlier day{'s' if earlier > 1 else ''}" if earlier > 0 else ""
+            return LookupError(
+                f"No cook of '{name}' on {cooked_on} is on record. Its cooks on "
+                f"record are from: {', '.join(on_record[:_DAYS_NAMED])}{more}."
+            )
+    return LookupError(f"'{raw_name}' not found in cooking history.")
+
+
 @tool_handler(NAME, SCHEMA)
 def HANDLER(args: dict, **kwargs):
     raw_name = require_arg(args, "dish_name")
@@ -57,22 +106,16 @@ def HANDLER(args: dict, **kwargs):
     restore = args.get("restore_fridge", False)
     if not isinstance(restore, bool):
         raise ValueError("restore_fridge must be true or false")
+    day = parse_cook_date(args.get("date"))
+    cooked_on = None if day is None else day.isoformat()
 
     # With restore_fridge this touches two repositories, so one window covers
     # both, as in register_cooked_meal: nothing can observe a cook taken back
     # whose portions are not back yet.
     with data_lock:
-        event = history_repo.retract_latest_for_dish(name)
+        event = history_repo.retract_latest_for_dish(name, cooked_on=cooked_on)
         if event is None:
-            if history_repo.damaged():
-                # Otherwise the user hears that the cook was never recorded,
-                # when it may well be in the file that could not be read.
-                raise LookupError(
-                    "The cooking history file (history.json) is damaged and could "
-                    f"not be read, so there is no cook of '{name}' to take back. "
-                    "Tell the user."
-                )
-            raise LookupError(f"'{raw_name}' not found in cooking history.")
+            raise _nothing_to_take_back(name, raw_name, cooked_on)
 
         restored: dict = {}
         if restore and event.consumed:
@@ -86,11 +129,21 @@ def HANDLER(args: dict, **kwargs):
                 except Exception:
                     logger.exception("delete_history_entry rollback failed")
                 raise
+        # What the cooldown counts from now that this cook is gone.
+        still_counts = history_repo.load().get(name)
 
-    message = (
-        f"Retracted the cook of '{name}' recorded for {event.cooked_on}. "
-        "It no longer counts toward the recency cooldown."
-    )
+    message = f"Retracted the cook of '{name}' recorded for {event.cooked_on}."
+    if still_counts is not None and (
+        date.fromisoformat(still_counts) >= date.fromisoformat(event.cooked_on)
+    ):
+        # A past meal taken back by its date, or one of two cooks of one day:
+        # the cook the cooldown counts from is still on record.
+        message += (
+            f" Cooking history still shows {still_counts}, so the recency"
+            " cooldown is unchanged."
+        )
+    else:
+        message += " It no longer counts toward the recency cooldown."
     if not restore:
         return message
     if event.consumed is None:

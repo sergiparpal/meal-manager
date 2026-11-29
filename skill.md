@@ -86,12 +86,13 @@ Optional argument `date` (ISO `YYYY-MM-DD`) records a meal cooked in the past; i
 
 ### `delete_history_entry`
 
-Retracts the **most recent** cook of a dish. This is the "undo" for `register_cooked_meal`. It takes back one cook, not the dish's whole history: earlier cooks stay on record, and the retracted one is still visible through `list_cooking_history`. Call it again to take back the one before it.
+Retracts the **most recent** cook of a dish, or with `date` the cook of that day. This is the "undo" for `register_cooked_meal`. It takes back one cook, not the dish's whole history: earlier cooks stay on record, and the retracted one is still visible through `list_cooking_history`. Call it again to take back the one before it.
 
 - **When to use:**
   - The user says they registered a dish by mistake.
   - The user wants a dish to appear in suggestions again without waiting for the cooldown period.
 - **Directive:** if the meal didn't actually happen (registered by mistake, or they didn't end up cooking it), pass `restore_fridge: true`. The tool puts back exactly what that cook used, so don't add the ingredients back yourself. If they did cook it and only want it suggested again sooner, leave it out: those ingredients were really used. If the reply says nothing could be put back because the cook was recorded before the plugin noted what it used, offer to add the ingredients back with `update_fridge_inventory`.
+- **Which cook:** leave `date` out to take back the most recent cook. If the user means an earlier one, pass its `date`: typically a past meal they just recorded while a newer cook of the same dish is on record, which would otherwise be the one taken back. If the reply says there is no cook that day, it names the days there are; if it is not clear which one the user meant, ask.
 
 ### `list_cooking_history`
 

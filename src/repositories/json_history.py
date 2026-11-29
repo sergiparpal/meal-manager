@@ -165,12 +165,19 @@ class JsonHistoryRepository:
                     return True
             return False
 
-    def retract_latest_for_dish(self, dish_name: str) -> CookingEvent | None:
+    def retract_latest_for_dish(
+        self, dish_name: str, *, cooked_on: str | None = None
+    ) -> CookingEvent | None:
         """Retract the most recent active cook of *dish_name*.
 
         "Most recent" is by ``cooked_on``, not by insertion order: this backs
         the undo tool, whose promise is to release the recency cooldown, and
         only the event the projection actually uses can do that.
+
+        *cooked_on* (an ISO date) limits it to the cooks of that day. That is
+        the undo of a past meal: without it, a newer cook of the same dish is
+        the one taken back, although it did happen. Cooks of one day are
+        interchangeable, so the last one recorded goes first, as without it.
         """
         key = Dish.normalize_name(dish_name)
         with self._lock:
@@ -178,6 +185,8 @@ class JsonHistoryRepository:
             target = None
             for event in events:
                 if event.dish_name != key or not event.active:
+                    continue
+                if cooked_on is not None and event.cooked_on != cooked_on:
                     continue
                 if target is None or (
                     date.fromisoformat(event.cooked_on)

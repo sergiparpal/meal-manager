@@ -1395,6 +1395,87 @@ def test_undo_puts_back_what_the_cook_used():
                 p.write_text(text, encoding="utf-8")
 
 
+def test_undo_a_past_cook_by_its_date():
+    print("\n-- delete_history_entry(date): the undo takes back the cook the user means --")
+    from datetime import date as _date
+    from datetime import timedelta as _timedelta
+    data_dir = _repos_mod.history_repo.path.parent
+    saved = {
+        p: (p.read_text(encoding="utf-8") if p.exists() else None)
+        for p in (data_dir / name
+                  for name in ("dishes.json", "fridge.json", "history.json", "tuning.json"))
+    }
+    fridge = _repos_mod.fridge_repo.load
+    today = _date.today().isoformat()
+    yesterday = (_date.today() - _timedelta(days=1)).isoformat()
+    two_days_ago = (_date.today() - _timedelta(days=2)).isoformat()
+    try:
+        add_dish({"dish_name": "Past Carbonara",
+                  "ingredients": {"pc_pasta": True, "pc_eggs": True}})
+        update_fridge_inventory({"action": "set", "ingredients": {"pc_pasta": 3, "pc_eggs": 3}})
+        register_cooked_meal({"dish_name": "Past Carbonara"})
+        register_cooked_meal({"dish_name": "Past Carbonara", "date": two_days_ago})
+        check("both cooks took their portion", fridge()["pc_pasta"] == 1, f"got {fridge()}")
+
+        # "The day before yesterday I didn't make it". Without the date, today's
+        # cook went instead, and the dish was suggested the day it was eaten.
+        reply = parse(delete_history_entry({
+            "dish_name": "Past Carbonara", "date": two_days_ago, "restore_fridge": True}))
+        cooks = {e.cooked_on: e.active for e in _repos_mod.history_repo.load_events()
+                 if e.dish_name == "past carbonara"}
+        check("the cook of that day is taken back, today's stays",
+              cooks == {today: True, two_days_ago: False}, f"got {cooks}, {reply!r}")
+        check("the reply says the cooldown is unchanged",
+              isinstance(reply, str) and f"recorded for {two_days_ago}" in reply
+              and "cooldown is unchanged" in reply, f"got {reply!r}")
+        check("and puts back what that cook used",
+              fridge()["pc_pasta"] == 2 and fridge()["pc_eggs"] == 2, f"got {fridge()}")
+        suggested = parse(get_meal_suggestions({}))
+        check("the dish is still gated by today's cook",
+              not any(s["dish"] == "past carbonara" for s in suggested), f"got {suggested}")
+
+        res = parse(delete_history_entry({"dish_name": "Past Carbonara", "date": two_days_ago}))
+        check("asking again says that cook was already taken back",
+              isinstance(res, dict) and "already taken back" in res.get("error", ""), f"got {res}")
+        res = parse(delete_history_entry({"dish_name": "Past Carbonara", "date": yesterday}))
+        error = res.get("error", "") if isinstance(res, dict) else ""
+        check("a day without a cook names the days that have one",
+              yesterday in error and today in error and two_days_ago not in error, f"got {res}")
+        for raw, expected in (("2024-13-45", "invalid date"), ("2999-01-01", "future")):
+            res = parse(delete_history_entry({"dish_name": "Past Carbonara", "date": raw}))
+            check(f"date {raw!r} is refused",
+                  isinstance(res, dict) and expected in res.get("error", ""), f"got {res}")
+        check("and none of the refusals took a cook back",
+              _repos_mod.history_repo.load().get("past carbonara") == today)
+
+        reply = parse(delete_history_entry({"dish_name": "Past Carbonara"}))
+        check("without the date, the most recent cook goes, as before",
+              isinstance(reply, str) and f"recorded for {today}" in reply
+              and "no longer counts" in reply, f"got {reply!r}")
+
+        register_cooked_meal({"dish_name": "Past Carbonara"})
+        register_cooked_meal({"dish_name": "Past Carbonara"})
+        reply = parse(delete_history_entry({"dish_name": "Past Carbonara"}))
+        check("of two cooks on one day, taking one back says the cooldown is unchanged",
+              isinstance(reply, str) and "cooldown is unchanged" in reply, f"got {reply!r}")
+
+        for days_back in range(3, 9):
+            _repos_mod.history_repo.append_event(
+                "past carbonara", (_date.today() - _timedelta(days=days_back)).isoformat())
+        long_ago = (_date.today() - _timedelta(days=30)).isoformat()
+        res = parse(delete_history_entry({"dish_name": "Past Carbonara", "date": long_ago}))
+        error = res.get("error", "") if isinstance(res, dict) else ""
+        check("a dish cooked on many days names the latest five, and counts the rest",
+              today in error and error.count(", ") == 5 and "and 2 earlier days" in error,
+              f"got {res}")
+    finally:
+        for p, text in saved.items():
+            if text is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_text(text, encoding="utf-8")
+
+
 def test_list_cooking_history_surfaces_corruption():
     print("\n-- list_cooking_history (corrupt storage) --")
     original = (_TMP_DATA_DIR / "history.json").read_text(encoding="utf-8")
@@ -2541,6 +2622,7 @@ def main():
         run(test_damaged_files_are_reported_and_kept)
         run(test_damaged_history_is_reported_and_kept)
         run(test_undo_puts_back_what_the_cook_used)
+        run(test_undo_a_past_cook_by_its_date)
 
         # Ingredient aliases. These register a persistent alias map that the
         # tool boundary consults on every later call, so they run late and
