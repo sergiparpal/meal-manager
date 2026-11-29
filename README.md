@@ -224,7 +224,7 @@ The plugin is loaded by a Hermes agent via the `register(ctx)` entry point in `_
 | `get_tuning_state` | Reports the current self-adjusted availability/recency blend, when it last changed, and learning status |
 | `update_fridge_inventory` | Adds, removes, or sets fridge ingredients and their portion counts |
 | `register_cooked_meal` | Logs a dish as cooked (today or a given date) and consumes one portion of each essential |
-| `delete_history_entry` | Undo for `register_cooked_meal` — retracts the most recent cook of a dish, and with `restore_fridge` puts back what that cook took from the fridge |
+| `delete_history_entry` | Undo for `register_cooked_meal` — retracts the most recent cook of a dish (or, with `date`, the cook of that day), and with `restore_fridge` puts back what that cook took from the fridge |
 | `list_cooking_history` | Lists recorded cook events, newest first — "when did I last cook X?" |
 | `list_fridge` | Returns the current fridge contents with portion counts, expiry dates, and what needs using up |
 | `list_dishes` | Lists every recipe in the catalog with its essential and optional ingredients |
@@ -335,7 +335,7 @@ meal-manager/
 │   │   ├── get_tuning_state.py             # Read-only report of the self-adjusted suggestion weights
 │   │   ├── update_fridge_inventory.py      # Add, remove, or set fridge ingredients and portion counts
 │   │   ├── register_cooked_meal.py         # Log a dish as cooked and consume one portion of each essential
-│   │   ├── delete_history_entry.py         # Retract the most recent cook of a dish
+│   │   ├── delete_history_entry.py         # Retract a cook of a dish (the latest, or one day's)
 │   │   ├── list_cooking_history.py         # List recorded cook events, newest first
 │   │   ├── list_fridge.py                  # Return the current fridge contents with portion counts
 │   │   ├── add_dish.py                     # Add a new recipe to the catalog

@@ -8,6 +8,7 @@ from ..repositories import dish_repo, fridge_repo, history_repo, tuning_repo
 from ._common import (
     days_since_last_cook,
     normalize_dish_name,
+    parse_cook_date,
     require_arg,
     tool_handler,
 )
@@ -50,20 +51,9 @@ def HANDLER(args: dict, **kwargs):
 
     # Validate the date before entering the lock window — it needs no stored
     # state, and a rejected argument should not queue behind another process.
-    raw_date = args.get("date")
-    if raw_date is None:
-        cooked_on = date.today()
-        backdated = False
-    else:
-        if not isinstance(raw_date, str):
-            raise ValueError("date must be an ISO string (YYYY-MM-DD)")
-        try:
-            cooked_on = date.fromisoformat(raw_date)
-        except ValueError as exc:
-            raise ValueError(f"invalid date {raw_date!r}: {exc}") from exc
-        if cooked_on > date.today():
-            raise ValueError("date cannot be in the future")
-        backdated = cooked_on != date.today()
+    given = parse_cook_date(args.get("date"))
+    cooked_on = date.today() if given is None else given
+    backdated = cooked_on != date.today()
     cooked_iso = cooked_on.isoformat()
 
     # This handler touches four repositories, and the compensation below only

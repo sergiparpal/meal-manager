@@ -932,6 +932,42 @@ def test_history_records_consumed_and_reinstates():
         _shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_history_retract_by_date():
+    print("\n-- JsonHistoryRepository: retract the cook of a given day --")
+    import shutil as _shutil
+    import tempfile
+    from pathlib import Path as _Path
+    tmp = _Path(tempfile.mkdtemp(prefix="mm_history_"))
+    try:
+        repo = _history_repo_in_tmp(tmp)
+        recent = repo.append_event("paella", "2026-07-26")
+        past = repo.append_event("paella", "2026-07-24", backfilled=True)
+        other = repo.append_event("stew", "2026-07-24")
+
+        # Without the day, the newer cook would go: the one that did happen.
+        taken = repo.retract_latest_for_dish("Paella", cooked_on="2026-07-24")
+        check("with cooked_on, the cook of that day goes, not the newest",
+              taken is not None and taken.id == past.id, f"got {taken}")
+        check("the newer cook still counts", repo.load()["paella"] == "2026-07-26",
+              f"got {repo.load()}")
+        check("another dish cooked that day is untouched",
+              [e.id for e in repo.load_events() if e.active] == [recent.id, other.id])
+        check("a day whose cook is already taken back has nothing left",
+              repo.retract_latest_for_dish("paella", cooked_on="2026-07-24") is None)
+        check("nor has a day without a cook of the dish",
+              repo.retract_latest_for_dish("paella", cooked_on="2026-07-25") is None)
+
+        twin = repo.append_event("paella", "2026-07-26")
+        taken = repo.retract_latest_for_dish("paella", cooked_on="2026-07-26")
+        check("of two cooks on one day, the one recorded last goes first",
+              taken is not None and taken.id == twin.id, f"got {taken}")
+        check("and the other one still counts",
+              repo.load()["paella"] == "2026-07-26"
+              and any(e.id == recent.id and e.active for e in repo.load_events()))
+    finally:
+        _shutil.rmtree(tmp, ignore_errors=True)
+
+
 def test_history_legacy_migration():
     print("\n-- JsonHistoryRepository: legacy {dish: date} migration --")
     import tempfile
@@ -1154,6 +1190,25 @@ def test_cooking_event_from_dict_strict():
 # ---------------------------------------------------------------------------
 # Handler argument validation
 # ---------------------------------------------------------------------------
+
+
+def test_parse_cook_date():
+    print("\n-- parse_cook_date --")
+    from datetime import date as _date
+    from datetime import timedelta as _timedelta
+    parse_cook_date = _handlers_common.parse_cook_date
+    check("left out, it passes through as None", parse_cook_date(None) is None)
+    check("an ISO date is parsed", parse_cook_date("2026-07-24") == _date(2026, 7, 24))
+    check("today is accepted", parse_cook_date(_date.today().isoformat()) == _date.today())
+    tomorrow = (_date.today() + _timedelta(days=1)).isoformat()
+    for raw, expected in (("2026-13-45", "invalid date"), (tomorrow, "future"),
+                          (20260724, "ISO string")):
+        try:
+            parse_cook_date(raw)
+            message = ""
+        except ValueError as exc:
+            message = str(exc)
+        check(f"{raw!r} is refused", expected in message, f"got {message!r}")
 
 
 def test_reject_unknown_args():
@@ -2377,6 +2432,7 @@ def _run_all():
     run(test_history_older_event_cannot_rewind_the_cooldown)
     run(test_history_retract_versus_delete)
     run(test_history_records_consumed_and_reinstates)
+    run(test_history_retract_by_date)
     run(test_history_legacy_migration)
     run(test_history_corruption)
     run(test_history_damaged_log_is_kept_aside)
@@ -2391,6 +2447,7 @@ def _run_all():
     run(test_normalize_ingredients_rejects_colliding_dict_keys)
     run(test_normalize_ingredient_names)
 
+    run(test_parse_cook_date)
     run(test_reject_unknown_args)
     run(test_tool_handler_validates_against_schema)
     run(test_safe_error_message)

@@ -346,6 +346,27 @@ def _validate_count(raw_count, raw_name):
     return raw_count
 
 
+def parse_cook_date(raw) -> date | None:
+    """Validate a cook's ``date`` argument: an ISO date, not in the future.
+
+    ``register_cooked_meal`` and ``delete_history_entry`` both take one, and
+    the agent is told it is the same argument in both, so it is checked in one
+    place. ``None`` (the argument left out) passes through: what it means is
+    each caller's call.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise ValueError("date must be an ISO string (YYYY-MM-DD)")
+    try:
+        cooked_on = date.fromisoformat(raw)
+    except ValueError as exc:
+        raise ValueError(f"invalid date {raw!r}: {exc}") from exc
+    if cooked_on > date.today():
+        raise ValueError("date cannot be in the future")
+    return cooked_on
+
+
 def days_since_last_cook() -> dict[str, int]:
     """Build a mapping of dish name -> days since it was last cooked."""
     history = history_repo.load()
