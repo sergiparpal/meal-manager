@@ -132,7 +132,7 @@ Returns the current fridge contents:
 - `expiry` — ingredients with a recorded date, each with its `expires_on` and a status of `expired`, `expiring_soon` (within 3 days), or `fresh`.
 - `expiring_soon` / `expired` — the names, collected for convenience.
 
-Expired items are **still listed as in stock** and are still usable. The date is the user's estimate, not ground truth, so mention what has passed and let them decide — never tell them an ingredient is gone, and never remove it on their behalf.
+Expired items are **still listed as in stock** and are still usable. The date is the user's estimate, not ground truth, so say that the date has passed, not just which date it was ("the milk's date passed on the 28th"), and let them decide — never tell them an ingredient is gone, and never remove it on their behalf.
 
 - **When to use:**
   - The user asks "what do I have in the fridge?" or "what ingredients do I have?".
