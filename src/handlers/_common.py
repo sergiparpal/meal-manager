@@ -7,11 +7,13 @@ here so each individual handler module stays focused on its own tool's logic.
 import functools
 import json
 import logging
+from collections.abc import Iterable
 from datetime import date
 
-from ..dish import clean_label
+from ..dish import Dish, clean_label
 from ..filelock import DataLockTimeout
 from ..repositories import alias_repo, history_repo
+from ..similar_names import NameIndex
 
 logger = logging.getLogger(__name__)
 
@@ -344,6 +346,102 @@ def _validate_count(raw_count, raw_name):
             f"count for '{raw_name}' must be between 0 and {MAX_PORTION_COUNT}"
         )
     return raw_count
+
+
+# ---------------------------------------------------------------------------
+# A stored ingredient in another form
+# ---------------------------------------------------------------------------
+# The tools that save ingredient names turn down one that is a stored name in
+# another form ("tomate" next to a stored "tomates"), before writing anything:
+# saved, it would split one ingredient in two (see src/similar_names.py).
+
+
+def stored_names_index(
+    dishes: Iterable[Dish],
+    fridge_names: Iterable[str],
+    *,
+    skip_dish: str | None = None,
+) -> NameIndex:
+    """Every ingredient name the fridge and the catalog hold, and where.
+
+    The fridge goes in first, so a name stored in both places is reported as
+    being in the fridge. Recipes go in by dish name, so the recipe a name is
+    reported in does not depend on the catalog's order. *skip_dish* leaves one
+    recipe out: ``edit_dish`` replaces that recipe's list, so its old names are
+    not something the new list could split from.
+    """
+    index = NameIndex()
+    for name in fridge_names:
+        index.add(name, "already in the fridge")
+    for dish in sorted(dishes, key=lambda d: d.name):
+        if dish.name == skip_dish:
+            continue
+        for name in dish.ingredients:
+            index.add(name, f"already in the recipe '{dish.name}'")
+    return index
+
+
+def similar_name_conflicts(
+    names: Iterable[str],
+    stored: NameIndex,
+    *,
+    keep: Iterable[str] = (),
+) -> list[tuple[str, str, str]]:
+    """Each name in *names* that is a stored name in another form.
+
+    Returns ``(name, stored name, where)`` triples, in the order of *names*. A
+    name already stored is fine: saving it again splits nothing. So is a name in
+    *keep*, the ones ``edit_dish`` finds already in the recipe it edits. Every
+    name let through counts as stored for the names after it, so one call
+    cannot split an ingredient on its own either. *stored* is not modified.
+    """
+    keep = set(keep)
+    this_call = NameIndex()
+    conflicts = []
+    for name in names:
+        if name in stored or name in this_call:
+            continue
+        if name in keep:
+            this_call.add(name, "also in this call")
+            continue
+        match = stored.variant_of(name)
+        if match is not None:
+            conflicts.append((name, match, stored.where(match)))
+            continue
+        match = this_call.variant_of(name)
+        if match is not None:
+            conflicts.append((name, match, this_call.where(match)))
+            continue
+        this_call.add(name, "also in this call")
+    return conflicts
+
+
+def similar_names_message(conflicts: list[tuple[str, str, str]]) -> str:
+    """Say which names were turned down, and which stored names to use instead."""
+    found = "; ".join(
+        f"'{name}' looks like '{stored}', {where}" for name, stored, where in conflicts
+    )
+    use = (
+        f"use '{conflicts[0][1]}' instead" if len(conflicts) == 1
+        else "use the stored names instead"
+    )
+    return (
+        f"{found}. Singular and plural, or a missing accent, are the same "
+        f"ingredient: {use}. If the user means a different ingredient, give it "
+        "a more specific name."
+    )
+
+
+def refuse_similar_names(
+    names: Iterable[str],
+    stored: NameIndex,
+    *,
+    keep: Iterable[str] = (),
+) -> None:
+    """Raise, so that nothing is saved, if *names* would split an ingredient."""
+    conflicts = similar_name_conflicts(names, stored, keep=keep)
+    if conflicts:
+        raise ValueError(f"Nothing was saved: {similar_names_message(conflicts)}")
 
 
 def parse_cook_date(raw) -> date | None:

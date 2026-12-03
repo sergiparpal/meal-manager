@@ -1,12 +1,15 @@
 """Tool: add_dishes_batch — bulk-add recipes, skipping duplicates."""
 
 from ..dish import Dish
-from ..repositories import dish_repo
+from ..repositories import dish_repo, fridge_repo
 from ._common import (
     MAX_BATCH_SIZE,
     normalize_dish_name,
     normalize_ingredients,
     require_arg,
+    similar_name_conflicts,
+    similar_names_message,
+    stored_names_index,
     tool_handler,
 )
 
@@ -18,7 +21,10 @@ SCHEMA = {
         "the user wants to add several dishes at once, e.g. during initial "
         "catalog setup. Skips dishes that already exist. Each dish's "
         "ingredients can be an object (name -> bool) or a plain list of "
-        "names (all treated as essential)."
+        "names (all treated as essential). A dish with an ingredient name "
+        "that is a stored one in another form (singular or plural, a missing "
+        "accent), including one another dish in the same call uses, is not "
+        "added and comes back under failed: send it again with the stored name."
     ),
     "type": "object",
     "properties": {
@@ -72,6 +78,9 @@ def HANDLER(args: dict, **kwargs):
     with dish_repo.lock:
         dishes = dish_repo.load()
         existing = {d.name for d in dishes}
+        # Grows with each dish added, so the dishes of one batch cannot split
+        # an ingredient between them either.
+        stored = stored_names_index(dishes, fridge_repo.load())
 
         added = []
         skipped = []
@@ -87,12 +96,17 @@ def HANDLER(args: dict, **kwargs):
                     skipped.append(name)
                     continue
                 ingredients = normalize_ingredients(require_arg(entry, "ingredients"))
+                conflicts = similar_name_conflicts(ingredients, stored)
+                if conflicts:
+                    raise ValueError(similar_names_message(conflicts))
                 new_dish = Dish(name=name, instructions=entry.get("instructions"))
                 for ing, essential in ingredients.items():
                     new_dish.add_ingredient(ing, essential)
                 dishes.append(new_dish)
                 existing.add(name)
                 added.append(name)
+                for ing in new_dish.ingredients:
+                    stored.add(ing, f"already in the recipe '{name}'")
             except ValueError as exc:
                 entry_name = entry.get("name") if isinstance(entry, dict) else None
                 failed.append({"name": entry_name, "error": str(exc)})

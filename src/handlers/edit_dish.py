@@ -1,10 +1,12 @@
 """Tool: edit_dish — replace a dish's ingredient list."""
 
-from ..repositories import dish_repo
+from ..repositories import dish_repo, fridge_repo
 from ._common import (
     normalize_dish_name,
     normalize_ingredients,
+    refuse_similar_names,
     require_arg,
+    stored_names_index,
     tool_handler,
 )
 
@@ -14,7 +16,10 @@ SCHEMA = {
     "description": (
         "Replace the ingredients of an existing dish in the catalog. This "
         "performs a full replacement, not a merge. Use when the user wants "
-        "to change a recipe's ingredient list."
+        "to change a recipe's ingredient list. A new ingredient name that is "
+        "a stored one in another form (singular or plural, a missing accent) "
+        "is turned down and nothing is saved: send it again with the stored "
+        "name."
     ),
     "type": "object",
     "properties": {
@@ -58,6 +63,15 @@ def HANDLER(args: dict, **kwargs):
         dish = next((d for d in dishes if d.name == name), None)
         if dish is None:
             raise LookupError(f"'{raw_name}' not found in the catalog.")
+        # The recipe's old list is being replaced, so the new one cannot split
+        # from it: renaming "patata" to "patatas" here is the user's call. A
+        # name the recipe already has goes through as it is, since keeping it
+        # splits nothing that was not split already.
+        refuse_similar_names(
+            ingredients,
+            stored_names_index(dishes, fridge_repo.load(), skip_dish=name),
+            keep=dish.ingredients,
+        )
 
         dish.ingredients = ingredients
         dish_repo.save(dishes)
