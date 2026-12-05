@@ -793,7 +793,9 @@ def test_add_dishes_batch():
     print("\n-- add_dishes_batch --")
     result = parse(add_dishes_batch({
         "dishes": [
-            {"name": "Gazpacho", "ingredients": {"tomate": True, "pepino": True, "pimiento": False}},
+            # "pimientos", as Arroz con Pollo spells it: "pimiento" would be
+            # turned down as the same ingredient in another form.
+            {"name": "Gazpacho", "ingredients": {"tomate": True, "pepino": True, "pimientos": False}},
             {"name": "Sopa de ajo", "ingredients": ["ajo", "pan", "huevos"]},
             {"name": "Ensalada", "ingredients": {"lechuga": True}},  # already exists
         ],
@@ -1716,7 +1718,11 @@ def test_merge_ingredient_alias_unlocks_a_dish():
     print("\n-- merge_ingredient_alias (unlocks a previously uncookable dish) --")
     _clear_aliases()
     add_dish({"dish_name": "Alias Unlock", "ingredients": {"al_u_tomates": True}})
-    update_fridge_inventory({"action": "set", "ingredients": {"al_u_tomate": 5}})
+    # The tools no longer save a name next to the same one in another form, so
+    # the split is written the way an older version, or a hand edit, left it.
+    fridge = _repos_mod.fridge_repo.load()
+    fridge["al_u_tomate"] = 5
+    _repos_mod.fridge_repo.save(fridge)
 
     before = parse(get_meal_suggestions({}))
     check("dish is not cookable while the spellings are split",
@@ -1800,6 +1806,165 @@ def test_dish_instructions_roundtrip():
     after = parse(get_dish_recipe({"dish_name": "Recipe Test"}))
     check("recipe reports None after clearing",
           after.get("instructions") is None, f"got: {after}")
+
+
+def _sn_cleanup(dishes=(), fridge=()):
+    """Remove what a names-in-another-form test saved."""
+    for name in dishes:
+        delete_dish({"dish_name": name})
+    stock = _repos_mod.fridge_repo.load()
+    for name in fridge:
+        stock.pop(name, None)
+    _repos_mod.fridge_repo.save(stock)
+
+
+def _sn_error(result) -> str:
+    return result.get("error", "") if isinstance(result, dict) else ""
+
+
+def test_fridge_turns_down_a_stored_name_in_another_form():
+    print("\n-- update_fridge_inventory (a stored name in another form) --")
+    update_fridge_inventory({"action": "set", "ingredients": {"sn_tomates": 2, "sn_limón": 1}})
+    try:
+        res = parse(update_fridge_inventory({"action": "add", "ingredients": ["sn_tomate"]}))
+        check("the singular of a stored plural is turned down",
+              "'sn_tomate' looks like 'sn_tomates', already in the fridge" in _sn_error(res),
+              f"got {res}")
+        check("the reply names the stored name to use",
+              "use 'sn_tomates' instead" in _sn_error(res), f"got {res}")
+        stock = _repos_mod.fridge_repo.load()
+        check("nothing was saved",
+              "sn_tomate" not in stock and stock.get("sn_tomates") == 2, f"got {stock}")
+
+        res = parse(update_fridge_inventory({
+            "action": "add", "ingredients": {"sn_tomate": 1, "sn_leche": 1},
+        }))
+        check("one turned-down name saves none of the call",
+              _sn_error(res) and "sn_leche" not in _repos_mod.fridge_repo.load(), f"got {res}")
+
+        res = parse(update_fridge_inventory({"action": "set", "ingredients": {"sn_tomate": 4}}))
+        check("set is turned down too", bool(_sn_error(res)), f"got {res}")
+
+        res = parse(update_fridge_inventory({"action": "add", "ingredients": ["sn_limon"]}))
+        check("a missing accent is turned down",
+              "'sn_limon' looks like 'sn_limón'" in _sn_error(res), f"got {res}")
+
+        res = parse(update_fridge_inventory({
+            "action": "add", "ingredients": {"sn_ajo": 1, "sn_ajos": 1},
+        }))
+        check("one call cannot split an ingredient on its own",
+              "'sn_ajos' looks like 'sn_ajo', also in this call" in _sn_error(res), f"got {res}")
+
+        res = parse(update_fridge_inventory({"action": "add", "ingredients": ["sn_tomates"]}))
+        check("the stored name goes through and adds up",
+              isinstance(res, str) and _repos_mod.fridge_repo.load().get("sn_tomates") == 3,
+              f"got {res}")
+    finally:
+        _sn_cleanup(fridge=["sn_tomates", "sn_limón", "sn_tomate", "sn_leche",
+                            "sn_limon", "sn_ajo", "sn_ajos"])
+
+
+def test_fridge_turns_down_a_recipe_name_in_another_form():
+    print("\n-- update_fridge_inventory (a recipe's name in another form) --")
+    add_dish({"dish_name": "SN Receta", "ingredients": {"sn_patatas": True}})
+    try:
+        res = parse(update_fridge_inventory({"action": "add", "ingredients": ["sn_patata"]}))
+        check("a name a recipe spells in another form is turned down",
+              "'sn_patata' looks like 'sn_patatas', already in the recipe 'sn receta'"
+              in _sn_error(res), f"got {res}")
+        check("nothing was saved", "sn_patata" not in _repos_mod.fridge_repo.load())
+
+        res = parse(update_fridge_inventory({"action": "add", "ingredients": ["sn_patatas"]}))
+        check("the recipe's spelling goes through", isinstance(res, str), f"got {res}")
+    finally:
+        _sn_cleanup(dishes=["SN Receta"], fridge=["sn_patatas", "sn_patata"])
+
+
+def test_add_dish_turns_down_a_stored_name_in_another_form():
+    print("\n-- add_dish (a stored name in another form) --")
+    update_fridge_inventory({"action": "set", "ingredients": {"sn_huevos": 2}})
+    try:
+        res = parse(add_dish({
+            "dish_name": "SN Tortilla",
+            "ingredients": {"sn_huevo": True, "sn_cebolla": False},
+        }))
+        check("a recipe that would split a stored name is turned down",
+              "'sn_huevo' looks like 'sn_huevos', already in the fridge" in _sn_error(res),
+              f"got {res}")
+        check("nothing was saved",
+              "sn tortilla" not in {d.name for d in _repos_mod.dish_repo.load()})
+
+        res = parse(add_dish({"dish_name": "SN Doble", "ingredients": ["sn_ajo", "sn_ajos"]}))
+        check("a recipe cannot split an ingredient on its own",
+              "'sn_ajos' looks like 'sn_ajo', also in this call" in _sn_error(res), f"got {res}")
+
+        res = parse(add_dish({
+            "dish_name": "SN Tortilla",
+            "ingredients": {"sn_huevos": True, "sn_cebolla": False},
+        }))
+        check("the stored spelling goes through",
+              isinstance(res, str) and "added" in res.lower(), f"got {res}")
+    finally:
+        _sn_cleanup(dishes=["SN Tortilla", "SN Doble"], fridge=["sn_huevos"])
+
+
+def test_edit_dish_and_names_in_another_form():
+    print("\n-- edit_dish (names in another form) --")
+    add_dish({"dish_name": "SN Edit", "ingredients": {"sn_zanahoria": True}})
+    add_dish({"dish_name": "SN Otra", "ingredients": {"sn_puerros": True}})
+    try:
+        res = parse(edit_dish({"dish_name": "SN Edit", "ingredients": {"sn_zanahorias": True}}))
+        check("renaming the recipe's own ingredient goes through",
+              isinstance(res, str), f"got {res}")
+
+        res = parse(edit_dish({
+            "dish_name": "SN Edit",
+            "ingredients": {"sn_zanahorias": True, "sn_puerro": False},
+        }))
+        check("a name another recipe spells in another form is turned down",
+              "'sn_puerro' looks like 'sn_puerros', already in the recipe 'sn otra'"
+              in _sn_error(res), f"got {res}")
+        recipe = next(d for d in _repos_mod.dish_repo.load() if d.name == "sn edit")
+        check("nothing was saved",
+              recipe.ingredients == {"sn_zanahorias": True}, f"got {recipe.ingredients}")
+
+        # A split that was there before the edit is not the edit's doing, so
+        # keeping the name goes through. Written straight to the fridge, as an
+        # older version or a hand edit could have left it.
+        stock = _repos_mod.fridge_repo.load()
+        stock["sn_zanahoria"] = 1
+        _repos_mod.fridge_repo.save(stock)
+        res = parse(edit_dish({
+            "dish_name": "SN Edit",
+            "ingredients": {"sn_zanahorias": True, "sn_sal": False},
+        }))
+        check("a name the recipe already has goes through as it is",
+              isinstance(res, str), f"got {res}")
+    finally:
+        _sn_cleanup(dishes=["SN Edit", "SN Otra"], fridge=["sn_zanahoria"])
+
+
+def test_add_dishes_batch_and_names_in_another_form():
+    print("\n-- add_dishes_batch (names in another form) --")
+    update_fridge_inventory({"action": "set", "ingredients": {"sn_judias": 1}})
+    try:
+        res = parse(add_dishes_batch({"dishes": [
+            {"name": "SN B1", "ingredients": ["sn_pepino"]},
+            {"name": "SN B2", "ingredients": ["sn_pepinos", "sn_aceite"]},
+            {"name": "SN B3", "ingredients": ["sn_aceites"]},
+            {"name": "SN B4", "ingredients": ["sn_judía"]},
+        ]}))
+        failed = {entry["name"]: entry["error"] for entry in res.get("failed", [])}
+        check("the dishes that split nothing are added",
+              res.get("added") == ["sn b1", "sn b3"], f"got {res}")
+        check("a dish that splits a name from an earlier dish in the call is not",
+              "'sn_pepinos' looks like 'sn_pepino', already in the recipe 'sn b1'"
+              in failed.get("SN B2", ""), f"got {res}")
+        check("a dish that splits a name from the fridge is not",
+              "'sn_judía' looks like 'sn_judias', already in the fridge"
+              in failed.get("SN B4", ""), f"got {res}")
+    finally:
+        _sn_cleanup(dishes=["SN B1", "SN B3"], fridge=["sn_judias"])
 
 
 def test_edit_dish_preserves_instructions():
@@ -2634,6 +2799,14 @@ def main():
         run(test_merge_ingredient_alias_boundary_resolution)
         run(test_merge_ingredient_alias_unlocks_a_dish)
         run(test_merge_ingredient_alias_errors)
+
+        # A stored ingredient in another form. Self-contained: they use their
+        # own sn_* names and remove them at the end.
+        run(test_fridge_turns_down_a_stored_name_in_another_form)
+        run(test_fridge_turns_down_a_recipe_name_in_another_form)
+        run(test_add_dish_turns_down_a_stored_name_in_another_form)
+        run(test_edit_dish_and_names_in_another_form)
+        run(test_add_dishes_batch_and_names_in_another_form)
 
         # Regression tests for the code-review findings.
         run(test_dii_init_resolves_aliases)

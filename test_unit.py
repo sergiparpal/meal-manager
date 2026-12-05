@@ -28,6 +28,7 @@ _dish_mod = importlib.import_module(".src.dish", _PLUGIN_DIR.name)
 _suggestion_mod = importlib.import_module(".src.suggestion", _PLUGIN_DIR.name)
 _shopping_mod = importlib.import_module(".src.shopping", _PLUGIN_DIR.name)
 _tuning_mod = importlib.import_module(".src.tuning", _PLUGIN_DIR.name)
+_similar_names_mod = importlib.import_module(".src.similar_names", _PLUGIN_DIR.name)
 _handlers_common = importlib.import_module(".src.handlers._common", _PLUGIN_DIR.name)
 _repos_mod = importlib.import_module(".src.repositories", _PLUGIN_DIR.name)
 _history_event_mod = importlib.import_module(".src.history_event", _PLUGIN_DIR.name)
@@ -2357,6 +2358,113 @@ def test_dii_orphan_sweep_takes_the_oldest_backups_first():
         _shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_similar_names_one_ingredient_in_two_forms():
+    print("\n-- similar_names.is_variant (one ingredient, two forms) --")
+    is_variant = _similar_names_mod.is_variant
+    pairs = [
+        ("tomate", "tomates"),                 # Spanish -s
+        ("patatas", "patata"),
+        ("egg", "eggs"),                       # English -s
+        ("limón", "limones"),                  # -es, and the accent goes
+        ("pan", "panes"),
+        ("tomato", "tomatoes"),
+        ("nuez", "nueces"),                    # z -> ces
+        ("berry", "berries"),                  # y -> ies
+        ("bay leaf", "bay leaves"),            # f -> ves
+        ("calabacin", "calabacín"),            # a missing accent
+        ("piñones", "pinones"),                # a missing tilde
+        ("pimiento verde", "pimientos verdes"),
+        ("huevo de corral", "huevos de corral"),
+        ("aceite  de oliva", "aceite de oliva"),
+    ]
+    for a, b in pairs:
+        check(f"{a!r} and {b!r} are one ingredient", is_variant(a, b) and is_variant(b, a))
+
+
+def test_similar_names_different_ingredients():
+    print("\n-- similar_names.is_variant (different ingredients) --")
+    is_variant = _similar_names_mod.is_variant
+    pairs = [
+        ("tomate", "tomate"),                  # a name is not a variant of itself
+        ("tomate", "tomate pera"),             # one more word, another ingredient
+        ("arroz", "arroz integral"),
+        ("pimiento", "pimientos rojos"),
+        ("pimienta", "pimiento"),              # another word
+        ("sal", "salsa"),
+        ("col", "cola"),
+        ("leche", "lechuga"),
+    ]
+    for a, b in pairs:
+        check(f"{a!r} and {b!r} are different ingredients",
+              not is_variant(a, b) and not is_variant(b, a))
+
+
+def test_similar_names_index():
+    print("\n-- similar_names.NameIndex --")
+    index = _similar_names_mod.NameIndex()
+    index.add("tomates", "already in the fridge")
+    index.add("tomates", "already in the recipe 'gazpacho'")
+    check("a name is recorded once, at its first place",
+          "tomates" in index and index.where("tomates") == "already in the fridge")
+    check("another form of a recorded name is found", index.variant_of("tomate") == "tomates")
+    check("a recorded name is not another form of itself", index.variant_of("tomates") is None)
+    check("an unrelated name finds nothing", index.variant_of("leche") is None)
+
+
+def test_similar_name_conflicts():
+    print("\n-- _common.similar_name_conflicts --")
+    stored = _handlers_common.stored_names_index(
+        [Dish(name="Tortilla", ingredients={"patatas": True, "huevos": True}),
+         Dish(name="Gazpacho", ingredients={"tomates": True})],
+        ["tomates", "leche"],
+    )
+    check("a name stored in both places is reported as in the fridge",
+          stored.where("tomates") == "already in the fridge")
+    check("a recipe's name is reported with its dish",
+          stored.where("patatas") == "already in the recipe 'tortilla'")
+
+    conflicts = _handlers_common.similar_name_conflicts(["patata", "leche", "pan"], stored)
+    check("only the stored name in another form is a conflict",
+          conflicts == [("patata", "patatas", "already in the recipe 'tortilla'")],
+          f"got {conflicts}")
+
+    conflicts = _handlers_common.similar_name_conflicts(["ajo", "ajos"], stored)
+    check("a call cannot split a name on its own",
+          conflicts == [("ajos", "ajo", "also in this call")], f"got {conflicts}")
+    check("the stored names are left as they were", "ajo" not in stored)
+
+    edited = _handlers_common.stored_names_index(
+        [Dish(name="Tortilla", ingredients={"patatas": True})], [], skip_dish="tortilla",
+    )
+    check("skip_dish leaves that recipe out", "patatas" not in edited)
+    check("so renaming its ingredient is no conflict",
+          _handlers_common.similar_name_conflicts(["patata"], edited) == [])
+    conflicts = _handlers_common.similar_name_conflicts(
+        ["patata", "patatas"], edited, keep={"patata"},
+    )
+    check("a kept name still counts for the names after it",
+          conflicts == [("patatas", "patata", "also in this call")], f"got {conflicts}")
+
+
+def test_similar_names_message():
+    print("\n-- _common.similar_names_message --")
+    one = _handlers_common.similar_names_message(
+        [("tomate", "tomates", "already in the fridge")],
+    )
+    check("one conflict names the stored name to use",
+          one.startswith("'tomate' looks like 'tomates', already in the fridge.")
+          and "use 'tomates' instead" in one, one)
+    check("the way out for a different ingredient is a more specific name",
+          one.endswith("give it a more specific name."), one)
+    two = _handlers_common.similar_names_message([
+        ("tomate", "tomates", "already in the fridge"),
+        ("huevo", "huevos", "already in the recipe 'tortilla'"),
+    ])
+    check("several conflicts are all listed",
+          "; 'huevo' looks like 'huevos', already in the recipe 'tortilla'." in two
+          and "use the stored names instead" in two, two)
+
+
 def _run_all():
     run(test_dish_normalize_ingredient)
     run(test_dish_normalize_name)
@@ -2472,6 +2580,13 @@ def _run_all():
     run(test_tuning_note_deploy_change)
     run(test_tuning_records_the_move_out_of_cold_start)
     run(test_tuning_last_change_reader)
+
+    # A stored ingredient in another form.
+    run(test_similar_names_one_ingredient_in_two_forms)
+    run(test_similar_names_different_ingredients)
+    run(test_similar_names_index)
+    run(test_similar_name_conflicts)
+    run(test_similar_names_message)
 
     # Regression tests for the code-review findings.
     run(test_dish_rejects_invalid_ingredient_values)

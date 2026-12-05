@@ -1,12 +1,14 @@
 """Tool: update_fridge_inventory — add, remove, or set fridge portion counts."""
 
-from ..repositories import fridge_repo
+from ..repositories import dish_repo, fridge_repo
 from ._common import (
     MAX_FRIDGE_UPDATE,
     MAX_PORTION_COUNT,
     normalize_ingredient_entries,
     normalize_ingredient_names,
+    refuse_similar_names,
     require_arg,
+    stored_names_index,
     tool_handler,
 )
 
@@ -17,7 +19,10 @@ SCHEMA = {
         "Add, remove, or set ingredients in the fridge inventory. The fridge "
         "tracks approximate portion counts — how many dishes' worth of an "
         "ingredient is on hand. Use when the user mentions buying groceries, "
-        "restocking, running out, or correcting an estimate."
+        "restocking, running out, or correcting an estimate. A new name that "
+        "is a stored ingredient in another form (singular or plural, a "
+        "missing accent) is turned down and nothing is saved: send it again "
+        "with the stored name."
     ),
     "type": "object",
     "properties": {
@@ -105,6 +110,8 @@ def HANDLER(args: dict, **kwargs):
 
     with fridge_repo.lock:
         entries = fridge_repo.load_entries()
+        # Before anything is written, so a turned-down call changes nothing.
+        refuse_similar_names(specs, stored_names_index(dish_repo.load(), entries))
 
         changes = []
         unchanged = []

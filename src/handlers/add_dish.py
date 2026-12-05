@@ -1,11 +1,13 @@
 """Tool: add_dish — add a new recipe to the catalog."""
 
 from ..dish import Dish
-from ..repositories import dish_repo
+from ..repositories import dish_repo, fridge_repo
 from ._common import (
     normalize_dish_name,
     normalize_ingredients,
+    refuse_similar_names,
     require_arg,
+    stored_names_index,
     tool_handler,
 )
 
@@ -15,7 +17,10 @@ SCHEMA = {
     "description": (
         "Add a new recipe to the catalog. Use when the user wants to teach "
         "the system a new dish. The ingredients dict maps ingredient name to "
-        "a boolean: true = essential, false = optional."
+        "a boolean: true = essential, false = optional. An ingredient name "
+        "that is a stored one in another form (singular or plural, a missing "
+        "accent) is turned down and nothing is saved: send it again with the "
+        "stored name."
     ),
     "type": "object",
     "properties": {
@@ -64,6 +69,7 @@ def HANDLER(args: dict, **kwargs):
         dishes = dish_repo.load()
         if any(d.name == name for d in dishes):
             raise ValueError(f"a dish called '{name}' already exists in the catalog.")
+        refuse_similar_names(ingredients, stored_names_index(dishes, fridge_repo.load()))
 
         new_dish = Dish(name=name, instructions=instructions)
         for ing, essential in ingredients.items():
