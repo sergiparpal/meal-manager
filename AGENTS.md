@@ -11,7 +11,7 @@ standard library and persists state in JSON files under `data/`.
 ## Fast Facts
 
 - Python 3.12+.
-- No third-party **runtime** dependencies. The plugin imports nothing outside the standard library, and nothing under `src/` or `__init__.py` may import a development tool. **Development/CI** tooling does exist and is pinned: `mypy==2.3.0`, `coverage==7.15.0`, and `ruff` (configured in `pyproject.toml`).
+- No third-party **runtime** dependencies. The plugin imports nothing outside the standard library, and nothing under `src/` or `__init__.py` may import a development tool. **Development/CI** tooling does exist and is pinned: `mypy==2.3.0`, `coverage==7.15.0`, and `ruff` (configured in `pyproject.toml`). `.github/assets/make_banner.py`, which redraws the README banner, also needs `fonttools==4.69.1` and `uharfbuzz==0.57.0`; nothing else imports them.
 - No build step is configured. `pyproject.toml` holds tool configuration only — deliberately no `[build-system]` table and no `[project]` metadata, because this plugin is loaded by path as `hermes_plugins.meal_manager` rather than installed as a distribution.
 - Lint is configured (`ruff`, narrow `F,B,I` selection) but is deliberately **not** a CI gate.
 - Tests are plain Python scripts with assertions, not a pytest/unittest harness. Register every test function with `run(test_fn)`, never as a bare call: in `main()`, or in `test_unit.py`'s `_run_all()`, which `main()` calls once it has pointed the repositories at a temp directory. `run` records a raised exception as a failure so one mistake cannot abort every test after it.
