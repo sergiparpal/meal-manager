@@ -2,7 +2,7 @@
 
 Lives outside the engine so the agent UX (next_actions, instructions) can
 evolve without touching state-mutation logic. The shape returned here is the
-public contract consumed by ``tools.py`` and the integration tests.
+public contract consumed by the DII tool handlers and the integration tests.
 """
 
 from .session import DIISession

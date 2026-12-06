@@ -158,10 +158,12 @@ def compute_rewards(cooked_name, dishes, fridge_set, days_map, candidates):
     """Reward every candidate by how highly it ranked the cooked dish.
 
     Uses the pre-cook fridge/history snapshot. Returns ``None`` to signal
-    "skip this event" when the cooked dish could not have been suggested
-    (not cookable) or there is no ranking signal (fewer than two cookable
-    dishes). Otherwise returns ``{candidate_key: reward}`` where reward is
-    ``(N - pos) / (N - 1)`` — top rank -> 1.0, bottom rank -> 0.0.
+    "skip this event" when it says nothing about ``w``: the cooked dish could
+    not have been suggested (not cookable), fewer than two dishes can be
+    ranked, the dish dropped out of every ranking, or every candidate would
+    get the same reward. Otherwise returns ``{candidate_key: reward}`` where
+    reward is ``(N - pos) / (N - 1)`` over the ``N`` ranked dishes — top rank
+    -> 1.0, bottom rank -> 0.0.
     """
     cookable = [d for d in dishes if d.can_cook_with(fridge_set)]
     if not any(d.name == cooked_name for d in cookable):
@@ -239,7 +241,7 @@ def apply_update(state: dict, rewards: dict) -> dict:
 
 
 def select_deployed(state: dict) -> dict:
-    """Choose the deployed weight per Section 4.3 step 5 and record it.
+    """Choose the deployed weight and record it.
 
     Cold start (below ``MIN_OBSERVATIONS``) always deploys the anchor. Once
     warm, switch to the best-mean candidate within ``BAND`` only if it beats

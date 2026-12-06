@@ -20,7 +20,7 @@ Read-only. Reports the current self-adjusted suggestion weights (availability vs
 
 - **When to use:**
   - The user asks why suggestions changed, or how the ranking is weighted right now.
-  - The user asks whether the system is "learning" or wants to see the current blend (e.g. "availability 0.62 / recency 0.38").
+  - The user asks whether the system is "learning" or wants to see the current blend (e.g. "availability 0.65 / recency 0.35").
   - Never needed to make a suggestion — it's purely for transparency.
 - **Why suggestions changed:** `last_change` is the latest move of the blend: the day it happened (`on`), the meal whose registration moved it (`dish`), and the weights before and after (`from`, `to`). If it is on or after the day of the suggestion the user is comparing with, that move is most likely the reason. Say so in this order: the blend adjusts on its own, learning from the meals the user registers; registering that meal moved it; and from what to what. If it is older, or `null`, the blend did not move in between, so the cooking history and the fridge explain the change.
 - **Before learning starts:** not every cooked meal is an observation, only the ones that tell the learner something about the blend. Until `observations` reaches `learning_starts_at`, suggestions use the default blend (`default_availability_weight` / `default_recency_weight`), so don't say it has learned the user's habits yet.
@@ -310,7 +310,7 @@ When the user wants to create a dish interactively, generate a ranked list of in
 ```json
 {
   "dish_name": "pasta carbonara",
-  "ingredients": ["pasta", "eggs", "bacon", "parmesan cheese", "pepper", "garlic"],
+  "ingredients": ["spaghetti", "eggs", "bacon", "parmesan", "black pepper", "garlic"],
   "is_essential": [true, true, true, false, false, false],
   "pre_select_top_n": 3
 }
@@ -328,9 +328,9 @@ After each tool, show the state in natural text:
 
 > **Pasta Carbonara**
 > 
-> Selected: pasta, eggs, bacon
+> Selected: spaghetti, eggs, bacon
 > 
-> I suggest: **parmesan cheese** (optional). Should I add it, skip it, or would you like something else?
+> I suggest: **parmesan** (optional). Should I add it, skip it, or would you like something else?
 
 Don't use long option lists. A direct question is more natural.
 
@@ -355,13 +355,13 @@ After each action, the tool response gives you `next_actions` and `instructions`
 
 **5. Recalculation**
 
-If `recalculation_needed` is `true` (happens when removing an essential ingredient), generate a new ranked list and call `init_ingredient_session` again, **passing the existing `session_id`** and the same `dish_name`, unless the user has agreed to a new name (see *Dish names*). The session is reset in place — the same id keeps working.
+If `recalculation_needed` is `true` (it happens when you remove an essential ingredient, or clear a selection with `dii_clear_all`), generate a new ranked list and call `init_ingredient_session` again, **passing the existing `session_id`** and the same `dish_name`, unless the user has agreed to a new name (see *Dish names*). The session is reset in place — the same id keeps working.
 
 ```json
 {
   "session_id": "the-same-id-as-before",
   "dish_name": "potato omelette",
-  "ingredients": ["eggs", "onion", "oil", "cheese"],
+  "ingredients": ["eggs", "onion", "olive oil", "ham"],
   "is_essential": [true, false, false, false]
 }
 ```
@@ -370,9 +370,9 @@ Then say what changed and show the new state, as in step 2. The new list can sel
 
 > You've removed potatoes from the omelette, so I've regenerated the suggestions.
 > 
-> Selected: eggs, onion, oil
+> Selected: eggs, onion, olive oil
 > 
-> I suggest: **cheese** (optional). Should I add it?
+> I suggest: **ham** (optional). Should I add it?
 
 **6. Finalization**
 

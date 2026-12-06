@@ -89,7 +89,7 @@ def reject_unknown_args(args: dict, allowed: set[str]) -> None:
     """Raise unless every key in *args* is declared in *allowed*.
 
     An unknown key means the caller's mental model of the tool is wrong
-    (``dish_name`` for ``name``, ``qty`` for a count). Silently ignoring it
+    (``name`` for ``dish_name``, ``qty`` for a count). Silently ignoring it
     either surfaces as a confusing "missing argument" error about a different
     key, or lets the handler run with defaults the caller never asked for.
     """

@@ -84,7 +84,9 @@ class HistoryRepository(Protocol):
     takes as an empty history; ``append_event`` then keeps the file aside
     before writing a new one.
 
-    The repository owns its own locking — callers do not hold it.
+    The repository takes the lock itself on every call, so a single call
+    needs no lock from its caller. A handler that pairs it with another
+    repository holds ``data_lock`` around the whole sequence.
     """
 
     path: Path

@@ -14,10 +14,10 @@ standard library and persists state in JSON files under `data/`.
 - No third-party **runtime** dependencies. The plugin imports nothing outside the standard library, and nothing under `src/` or `__init__.py` may import a development tool. **Development/CI** tooling does exist and is pinned: `mypy==2.3.0`, `coverage==7.15.0`, and `ruff` (configured in `pyproject.toml`).
 - No build step is configured. `pyproject.toml` holds tool configuration only — deliberately no `[build-system]` table and no `[project]` metadata, because this plugin is loaded by path as `hermes_plugins.meal_manager` rather than installed as a distribution.
 - Lint is configured (`ruff`, narrow `F,B,I` selection) but is deliberately **not** a CI gate.
-- Tests are plain Python scripts with assertions, not a pytest/unittest harness. Register every test function in `main()` via `run(test_fn)`, never as a bare call: `run` records a raised exception as a failure so one mistake cannot abort every test after it.
-- CI (`.github/workflows/tests.yml`) runs on push to `main`, on pull requests, and on manual dispatch: a `tests` job (both scripts across Python 3.12/3.13/3.14), a `types` job (mypy), and a `coverage` job (`--fail-under=92`, a ratchet — raise it when coverage rises, never lower it to make a build pass). Any new job must be added to `ci-complete`'s `needs:` list; that job is the single required status check for the branch ruleset and it fails if a needed job is skipped, cancelled or failed. GitHub Actions are pinned to full commit SHAs with a trailing `# vX.Y.Z` comment. The `tests` job ends by verifying the suites left the checkout untouched: no `data/` under the repo root and a clean `git status`. Both are needed — `data/` is gitignored, so the porcelain check alone would not notice it appearing, and a fresh checkout has none, so its mere existence is the failure.
+- Tests are plain Python scripts with assertions, not a pytest/unittest harness. Register every test function with `run(test_fn)`, never as a bare call: in `main()`, or in `test_unit.py`'s `_run_all()`, which `main()` calls once it has pointed the repositories at a temp directory. `run` records a raised exception as a failure so one mistake cannot abort every test after it.
+- CI (`.github/workflows/tests.yml`) runs on push to `main`, on pull requests, and on manual dispatch: a `tests` job (both scripts across Python 3.12/3.13/3.14), a `types` job (mypy), and a `coverage` job (`--fail-under=93`, a ratchet — raise it when coverage rises, never lower it to make a build pass). Any new job must be added to `ci-complete`'s `needs:` list; that job is the single required status check for the branch ruleset and it fails if a needed job is skipped, cancelled or failed. GitHub Actions are pinned to full commit SHAs with a trailing `# vX.Y.Z` comment. The `tests` job ends by verifying the suites left the checkout untouched: no `data/` under the repo root and a clean `git status`. Both are needed — `data/` is gitignored, so the porcelain check alone would not notice it appearing, and a fresh checkout has none, so its mere existence is the failure.
 - `.github/workflows/semantic-diff-weaver.yml` is a field test of semantic-diff-weaver: on each pull request (Dependabot's excepted) it comments what the change does in behavior and what to test, and keeps the analysis as an artifact. A pull request from a fork gets no comment, only the job summary and the artifact, because its read-only token cannot post one. It is advisory and deliberately outside `ci-complete`: do not add it to `needs:`.
-- Both suites also run before every commit via `.githooks/pre-commit`, which each clone activates once with `git config core.hooksPath .githooks`. Stdlib-only and quiet unless something fails; it deliberately skips `mypy` and `coverage`, which need an install a fresh checkout does not have. `git commit --no-verify` skips it and gets you nowhere, because `main` still requires `ci-complete`. A group of checks at the end of `test_unit.py` holds the hook and the workflow to what they claim — executable bit, both suites in both places, the declared Python floor present *in the matrix* (not merely somewhere in the file), every action pinned to a SHA, every job in `ci-complete`'s `needs:`. Every one of those failures is a silent one, which is why they are tested rather than trusted.
+- Both suites also run before every commit via `.githooks/pre-commit`, which each clone activates once with `git config core.hooksPath .githooks`. Stdlib-only and quiet unless something fails; it deliberately skips `mypy` and `coverage`, which need an install a fresh checkout does not have. `git commit --no-verify` skips it and gets you nowhere, because `main` still requires `ci-complete`. A group of checks at the end of `test_unit.py` holds the hook and the workflows to what they claim — executable bit, both suites in both places, the declared Python floor present *in the matrix* (not merely somewhere in the file), every action in every workflow pinned to a SHA, every job in `ci-complete`'s `needs:`. Every one of those failures is a silent one, which is why they are tested rather than trusted.
 - Tools are auto-discovered: each module under `src/handlers/` exports `NAME`, `SCHEMA`, `HANDLER` and is picked up by `iter_tools()`. There is no central registry to keep in sync.
 - Relative imports are required inside the package.
 - Preserve the existing JSON data formats and tool names. Every format change on record follows the same courtesy — the loader accepts the old shape, migrates it in memory, and rewrites it on the next save, so no user ever runs a migration step:
@@ -40,10 +40,25 @@ python3 test_integration.py
 python3 test_unit.py
 ```
 
-- Run a single unit test function directly:
+- Run a single unit test function directly, with the repositories pointed at a temp directory as `main()` does. Without that, a test that builds its own repositories creates `data/.lock` under the repo root:
 
 ```bash
-python3 -c "import sys, importlib, pathlib; sys.path.insert(0, str(pathlib.Path('.').resolve().parent)); m = importlib.import_module('.test_unit', pathlib.Path('.').resolve().name); m.test_calculate_score_basic()"
+python3 - <<'PY'
+import importlib
+import pathlib
+import shutil
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path('.').resolve().parent))
+m = importlib.import_module('.test_unit', pathlib.Path('.').resolve().name)
+tmp = tempfile.mkdtemp()
+m._repos_mod.configure(tmp)
+try:
+    m.test_fridge_repository_counts()
+finally:
+    shutil.rmtree(tmp)
+PY
 ```
 
 - Run a single integration-style test function with explicit setup and teardown:
@@ -137,9 +152,9 @@ python3 -c "import sys, importlib, pathlib; sys.path.insert(0, str(pathlib.Path(
 - **All five file-backed stores share one lock object**: the `data_lock` singleton from `src/filelock.py`, an advisory `fcntl.flock` over `<data_dir>/.lock` that covers the whole data directory. It is assigned to the same attribute each repository already exposed (`self.lock` on the dish, fridge, alias, and tuning repos; `self._lock` on the history repo), so every existing call site is unchanged. It is reentrant, cross-process, and degrades to in-process-only where `fcntl` is unavailable.
 - Hold the appropriate lock around load-modify-save sequences. A bare load-modify-save is a bug even when each half is individually atomic.
 - **There is one lock, not five.** `dish_repo.lock`, `fridge_repo.lock`, `alias_repo.lock`, `tuning_repo.lock` and the history repository's private `_lock` are all the *same* reentrant `DataDirLock` object over the whole data directory. Nesting them is free and cannot deadlock, and the nominal `alias -> dish -> fridge` order documents intent only — it is not a live constraint. Keep writing it that way so the code survives any future move back to per-file locks (`src/dii/finalizer.py` is the site that would fix the order), but do not reason about deadlock risk that does not exist.
-- **Multi-repository mutations take one explicit window.** Acquiring per repository still produces *independent* windows, so a handler that touches several must wrap its whole sequence in `with data_lock:` — `register_cooked_meal`, `merge_ingredient_alias` and `delete_dish` all do. Their compensation logic stays (an in-window step can still fail), but no other process can observe the half-applied state between steps. Normalize arguments *before* the window so it covers only the mutations.
+- **Multi-repository mutations take one explicit window.** Acquiring per repository still produces *independent* windows, so a handler that touches several must wrap its whole sequence in `with data_lock:` — `register_cooked_meal`, `merge_ingredient_alias`, `delete_dish` and `delete_history_entry` all do. Their compensation logic stays (an in-window step can still fail), but no other process can observe the half-applied state between steps. Normalize arguments *before* the window so it covers only the mutations.
 - **Acquisition can time out.** `DataDirLock` polls a non-blocking `flock` up to `LOCK_TIMEOUT_SECONDS` and then raises `DataLockTimeout`. It is a `TimeoutError` (hence an `OSError`), so `_safe_error_message` tests for it *before* the generic `OSError` branch; anything added to that function must preserve that ordering.
-- **Normalize arguments before acquiring any repository lock.** `_common.normalize_ingredient_name` reads the alias map, so normalizing inside a `dish_repo.lock` / `fridge_repo.lock` block inverts the documented order. Every handler normalizes first, then locks.
+- **Normalize arguments before acquiring any repository lock.** `_common.normalize_ingredient_name` reads the alias map, and the exclusive window should cover only the work that mutates state. It is not about lock order: there is one lock, so there is no order to invert (see above). Every handler normalizes first, then locks.
 - DII sessions also use per-session locks plus a global lock for session maps. Always take a session lock through the `IngredientSessionStore.session_lock(session_id)` context manager, which reference-counts holders and prunes the entry itself. Never delete from `_locks` anywhere else: removing a lock does not release it, so a holder mid-critical-section and the next caller end up on different mutexes.
 - Do not bypass the locking helpers when changing persistence behavior.
 - Read-only suggestion queries are intentionally lock-free because they rely on atomic file replacement.
@@ -166,7 +181,7 @@ python3 -c "import sys, importlib, pathlib; sys.path.insert(0, str(pathlib.Path(
 - Colliding normalized names in a dict argument are rejected, not silently merged — the values can disagree. List arguments still collapse repeats. `Dish.from_dict` stays permissive so existing catalog rows keep loading.
 - Quick shopping suggestions surface dishes missing at most `max_missing` essential ingredients (default 1), ranked by smallest basket (`still_missing`) first, then reach, then score. Reach-first alone promoted ingredients that unlock nothing on their own once `max_missing > 1`.
 - DII sessions reveal suggestions one at a time through the probability funnel.
-- Removing an essential ingredient in a DII session should signal that recalculation is needed.
+- Removing an essential ingredient in a DII session, or clearing a selection that was not empty, should signal that recalculation is needed. `dii_add_suggested` and `dii_skip_suggested` are then refused until `init_ingredient_session` resets the session.
 
 ## Editing Rules
 
@@ -181,10 +196,10 @@ python3 -c "import sys, importlib, pathlib; sys.path.insert(0, str(pathlib.Path(
 
 ## Testing
 
-- `test_unit.py` covers pure logic in `src/dish.py`, `src/suggestion.py`, `src/shopping.py`, `src/tuning.py`, `src/history_event.py`, and the `normalize_*` / argument-validation / error-sanitization helpers in `src/handlers/_common.py`, with the log level the decorator gives each kind of error. It also covers the repository behavior that needs no tool boundary — fridge portion counts (including non-finite values and the expiry grammar), the history event log (projection, migration idempotence, retract vs delete, corruption), and the alias map — against a tmp path, not the real `data/`.
+- `test_unit.py` covers pure logic in `src/dish.py`, `src/suggestion.py`, `src/shopping.py`, `src/tuning.py`, `src/history_event.py`, `src/similar_names.py`, and the `normalize_*` / argument-validation / error-sanitization / similar-name helpers in `src/handlers/_common.py`, with the log level the decorator gives each kind of error. It also covers the repository behavior that needs no tool boundary — fridge portion counts (including non-finite values and the expiry grammar), the history event log (projection, migration idempotence, retract vs delete, corruption), and the alias map — against a tmp path, not the real `data/`. So are the data lock in `src/filelock.py`, `atomic_write_json`, and the DII session backups (restore validation, the orphan sweep, essential wins in the finalizer). The checks on the hook and the workflows come last.
 - `test_integration.py` is the end-to-end smoke test for all tool handlers.
 - The integration script creates a throw-away tmp directory, points the repositories and DII session store at it via `configure()`, seeds deterministic fixtures, and removes the directory when finished. The real `data/` files are never touched.
-- It intentionally exercises error cases and may print stack traces for expected failures.
+- It intentionally exercises error cases. Each comes back as an `{"error": ...}` envelope and is checked like any other result, so the output stays PASS/FAIL lines, with no stack traces.
 - For a single integration scenario, call `_setup_tmp_data` / `_teardown_tmp_data` around one `test_*` function.
 - Prefer the narrowest test that covers the changed code path.
 - `.github/workflows/tests.yml` runs `test_unit.py` then `test_integration.py` on Python 3.12, 3.13, and 3.14 / `ubuntu-latest`. Both must exit zero, so a script that only *prints* a failure without asserting will pass CI — assert, don't print.

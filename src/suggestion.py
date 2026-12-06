@@ -5,7 +5,7 @@ DEFAULT_TIME_WEIGHT = 0.4
 
 # Essentials are a gate, not a score. Every dish that reaches calculate_score has
 # already been proven to have all of them (suggest_dishes filters with
-# can_cook_with; suggest_quick_shopping simulates the one missing essential), so
+# can_cook_with; suggest_quick_shopping simulates the missing ones), so
 # scoring them again only adds a constant with no discriminating power.
 #
 # The ingredient signal is therefore the number of OPTIONAL ingredients actually
