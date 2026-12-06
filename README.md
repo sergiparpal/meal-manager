@@ -1,10 +1,38 @@
-# Meal Manager
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+    <img src=".github/assets/banner-light.svg" width="100%" alt="Meal Manager, a Hermes Agent plugin. What’s for dinner? Just ask. It knows your fridge, your recipes and what you ate lately. In a chat, someone asks “What should I cook tonight?” and the assistant answers “Spaghetti carbonara, since you even have the parmesan.” They reply “Carbonara it is.”, and the assistant says “Enjoy! I’ve logged it. There are eggs left for about two more meals.”">
+  </picture>
+</p>
 
-An intelligent meal planning and fridge inventory management system structured as an official Hermes plugin. It helps users decide what to cook for dinner and what to buy at the grocery store by analyzing their current fridge contents, recipe catalog, and cooking history.
+<p align="center">
+  <a href="https://github.com/sergiparpal/meal-manager/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/sergiparpal/meal-manager?style=flat-square&label=release&color=2e6b4e"></a>
+  <a href="https://github.com/NousResearch/hermes-agent"><img alt="A plugin for Hermes Agent" src="https://img.shields.io/badge/Hermes%20Agent-plugin-2e6b4e?style=flat-square"></a>
+  <img alt="Your data is kept in local files" src="https://img.shields.io/badge/your%20data-local%20files-2e6b4e?style=flat-square">
+  <img alt="No API keys of its own" src="https://img.shields.io/badge/extra%20API%20keys-none-2e6b4e?style=flat-square">
+</p>
 
-An AI assistant invokes the twenty-seven tool handlers registered via `__init__.py:register(ctx)` to deliver personalized dinner suggestions, generate optimized shopping lists, manage fridge inventory, manage the recipe catalog, track cooked meals, and interactively build ingredient lists via the Dynamic Ingredient Interface (DII) — all with zero external dependencies.
+<p align="center">
+  <strong>A plugin for <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a>, the AI assistant you can chat with from your computer, Telegram, WhatsApp and more.</strong><br>
+  Tell it what you cook and what you buy; it tells you what to make tonight and what to pick up on the way home.
+</p>
 
-**New here?** [Install it](#installation) with one command, then follow [Your first dinner](#your-first-dinner): a first evening, from a fresh install to dinner, as a plain conversation with the agent — no JSON and no tool names.
+<p align="center">
+  <a href="#installation"><b>Install</b></a> ·
+  <a href="#your-first-dinner"><b>A first dinner</b></a> ·
+  <a href="#in-hermes-desktop"><b>Watch it</b></a> ·
+  <a href="#as-a-hermes-agent-user"><b>What you can say</b></a> ·
+  <a href="#working-from-a-local-checkout"><b>For developers</b></a>
+</p>
+
+## What it does
+
+- 📝 **Tell it your recipes, once.** Name the dishes you usually make. It works out the ingredients and checks them with you before saving anything.
+- 🛒 **Shop with a purpose.** Ask what to buy and it names the ingredient that gets you to a meal. Tell it what you bought and it updates the fridge.
+- 🍽️ **Ask what's for dinner.** It suggests what you can cook with what you have, favoring dishes you haven't had lately.
+- ✅ **Say what you ate.** It logs the meal, updates the fridge, and leaves that dish out of its suggestions for a couple of days.
+
+No forms and no commands to learn: you talk to your assistant as you already do. Your recipes, fridge and cooking history are saved in a few plain files alongside Hermes, and the plugin needs no account and no API key of its own.
 
 ---
 
@@ -382,6 +410,7 @@ meal-manager/
 ├── .githooks/
 │   └── pre-commit             # Both suites before every commit (git config core.hooksPath .githooks)
 ├── .github/
+│   ├── assets/                # README banner, light and dark
 │   ├── dependabot.yml         # Weekly updates for the pinned GitHub Actions
 │   └── workflows/
 │       ├── tests.yml          # CI — tests, types (mypy), and coverage jobs behind a ci-complete gate
