@@ -68,8 +68,8 @@ def _teardown_tmp_data():
     _TMP_DATA_DIR = None
 
 
-# Backwards-compatible aliases so external harnesses (and the AGENTS.md
-# single-test recipe) keep working without edits.
+# Backwards-compatible aliases so external harnesses and older recipes keep
+# working without edits.
 _backup = _setup_tmp_data
 _restore = _teardown_tmp_data
 

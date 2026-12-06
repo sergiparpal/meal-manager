@@ -203,8 +203,8 @@ class JsonFridgeRepository:
         *ingredients* are removed; names present keep their stored date.
 
         The read and the write are one load-modify-save window, so they belong
-        inside the lock. It is reentrant, so callers that already hold it
-        (``remove_items``, ``consume``) are unaffected.
+        inside the lock. It is reentrant, so a caller that already holds it is
+        unaffected.
         """
         with self.lock:
             known = self.load_entries()

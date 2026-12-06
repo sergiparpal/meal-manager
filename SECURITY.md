@@ -23,7 +23,8 @@ The parts most worth scrutiny are therefore:
 
 - **Local state handling** — the plugin reads and writes the user's recipe, inventory, and
   cooking-history files.
-- **Input parsing** — the conversational interface parses user-supplied text into commands.
+- **Input handling** — the host agent turns what the user types into tool calls, and the
+  tools validate every argument they receive before anything is saved.
 
 Out of scope: the nutritional accuracy or suitability of any suggested meal plan, and any
 behaviour of the host agent itself.

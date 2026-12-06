@@ -39,7 +39,8 @@ class HistoryDataError(ValueError):
 class JsonHistoryRepository:
     """Stores cooking history as an append-only log of :class:`CookingEvent`.
 
-    The repository owns its own lock; callers do not acquire it.
+    The repository takes the lock itself on every call; a handler that pairs
+    it with another repository holds ``data_lock`` around the whole sequence.
     """
 
     def __init__(self, path: Path) -> None:

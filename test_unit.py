@@ -2942,15 +2942,22 @@ def test_ci_matrix_covers_the_declared_python_floor():
 
 
 def test_ci_actions_are_pinned_to_full_shas():
-    print("\n-- tests.yml (actions pinned to SHAs) --")
+    print("\n-- workflows (actions pinned to SHAs) --")
     import re
 
-    refs = re.findall(r"^\s*- uses: \S+@(\S+)", _workflow_text(), re.M)
-    check("there are actions to check", bool(refs), "no `uses:` lines found")
-    for ref in refs:
-        check(f"{ref[:12]}... is a full commit SHA",
-              re.fullmatch(r"[0-9a-f]{40}", ref) is not None,
-              "a tag can be repointed by its owner; a commit SHA cannot")
+    # Every workflow, not only tests.yml: the convention covers them all. A
+    # step's `uses:` can also follow its `- id:` line instead of opening it.
+    workflows = sorted(_WORKFLOW.parent.glob("*.yml"))
+    check("there are workflows to check", bool(workflows), "none found")
+    for workflow in workflows:
+        refs = re.findall(r"^\s*(?:- )?uses: \S+@(\S+)",
+                          workflow.read_text(encoding="utf-8"), re.M)
+        check(f"{workflow.name} has actions to check", bool(refs),
+              "no `uses:` lines found")
+        for ref in refs:
+            check(f"{workflow.name}: {ref[:12]}... is a full commit SHA",
+                  re.fullmatch(r"[0-9a-f]{40}", ref) is not None,
+                  "a tag can be repointed by its owner; a commit SHA cannot")
 
 
 def test_every_ci_job_feeds_the_gate():

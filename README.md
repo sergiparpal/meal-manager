@@ -39,7 +39,7 @@ The result is a system that offers the user the freedom of conversation while gu
 - **Cooking Instructions** — Recipes can carry free-form cooking steps alongside their ingredients. `set_dish_instructions` records or clears them, `get_dish_recipe` reads the whole recipe back, and editing a dish's ingredients leaves the steps untouched.
 - **Ingredient Aliases** — "tomato", "tomatoes" and "roma tomato" stop being three different things. `merge_ingredient_alias` rewrites the catalog and fridge once to use a single canonical name, then remembers the alias so anything you type later canonicalizes itself. Where a recipe listed both spellings, essential wins over optional; where the fridge held both, the counts add up under the same per-ingredient ceiling any other update respects, and the earlier of the two expiry dates carries over — a date you recorded is never lost to a merge. A new name that is a stored one in another form ("tomato" next to "tomatoes", "calabacin" next to "calabacín") is turned down before anything is saved, with the stored name to use instead, so most splits never start.
 - **Expiry Awareness** — Fridge entries can carry a `expires_on` date. `list_fridge` reports what is expiring within three days and what has already passed. Expired items are flagged, never removed — the date is your estimate, not ground truth, and deleting your food is not a call the tool gets to make.
-- **Dynamic Ingredient Interface (DII)** — Interactive, stateful ingredient selection via plain text conversation. A "probability funnel" reveals ranked ingredient suggestions one at a time. The agent interprets free-text user responses (e.g. "yes", "skip", "add X") to drive add/skip/remove/manual-add controls. Removing an essential ingredient triggers a recalculation signal so the agent can re-evaluate suggestions.
+- **Dynamic Ingredient Interface (DII)** — Interactive, stateful ingredient selection via plain text conversation. A "probability funnel" reveals ranked ingredient suggestions one at a time. The agent interprets free-text user responses (e.g. "yes", "skip", "add X") to drive add/skip/remove/manual-add controls. Removing an essential ingredient, or clearing the selection, triggers a recalculation signal so the agent can re-evaluate suggestions.
 
 ---
 
@@ -49,7 +49,7 @@ The result is a system that offers the user the freedom of conversation while gu
 |---|---|
 | Language | Python 3.12+ |
 | Runtime dependencies | None (standard library only) |
-| Development tooling | `mypy`, `ruff`, `coverage` — CI only, never imported by plugin code |
+| Development tooling | `mypy` and `coverage` (run in CI), `ruff` (local only) — never imported by plugin code |
 | Data Storage | Local JSON files (`data/`) |
 | Architecture | Official Hermes plugin (`plugin.yaml` + `register(ctx)`) |
 | Data Modeling | Python `dataclasses` |
@@ -172,7 +172,7 @@ Example phrases and what the agent will do behind the scenes:
 **Deciding what to cook**
 
 - *"What should I cook tonight?"* — ranks your cookable dishes and proposes the best one.
-- *"We had carbonara."* — records the meal, applies the 2-day cooldown, and removes its essential ingredients from the fridge automatically.
+- *"We had carbonara."* — records the meal, applies the 2-day cooldown, and takes one portion of each of its essential ingredients from the fridge.
 
 **Shopping**
 
@@ -196,13 +196,13 @@ Example phrases and what the agent will do behind the scenes:
 
 **Correcting mistakes**
 
-- *"I didn't actually cook that yesterday."* — removes the meal from history so it can be suggested again without waiting for the cooldown.
+- *"I didn't actually cook that yesterday."* — takes back yesterday's cook, so the dish can be suggested again without waiting for the cooldown, and puts back in the fridge what that cook used. The cook stays on record, marked as taken back.
 
 **Interactive ingredient picking (DII)**
 
 When you add a new dish without listing its ingredients, the agent starts a step-by-step session. It proposes one ingredient at a time and you reply in plain text:
 
-> **Agent:** I suggest **parmesan cheese** (optional). Add it, skip it, or something else?
+> **Agent:** I suggest **parmesan** (optional). Add it, skip it, or something else?
 >
 > **You:** skip — add pepper instead
 >
@@ -283,7 +283,7 @@ python3 test_integration.py
 
 This script creates a throw-away temp directory, points the repositories and DII session store at it via `configure()`, seeds its own fixtures, and exercises all twenty-seven tools end-to-end. The real `data/` files are never touched — the temp directory is deleted on teardown.
 
-For the fastest feedback on pure domain logic, run `python3 test_unit.py`. It covers the dataclass, scoring, shopping, weight-tuning, cooking-event, alias, expiry, and ingredient-normalization helpers without touching `data/`.
+For the fastest feedback on pure domain logic, run `python3 test_unit.py`. It covers the dataclass, scoring, shopping, weight-tuning, cooking-event, alias, expiry, similar-name, and ingredient-normalization helpers, plus the data lock and the atomic writes, without touching `data/`.
 
 ### Continuous Integration
 
@@ -292,7 +292,7 @@ Both scripts also run in GitHub Actions ([`.github/workflows/tests.yml`](.github
 Two further jobs run alongside it, both using development-only tools that the plugin itself never imports:
 
 - **`types`** — `mypy` over the whole package. The repository directory name contains a hyphen, which is not a valid Python package name, so the job symlinks the workspace under a valid one and points `MYPYPATH` at it.
-- **`coverage`** — both suites under `coverage`, gated at `--fail-under=92`. This is a ratchet against silent decay, not a target: raise it when coverage rises, never lower it to make a build pass.
+- **`coverage`** — both suites under `coverage`, gated at `--fail-under=93`. This is a ratchet against silent decay, not a target: raise it when coverage rises, never lower it to make a build pass.
 
 All three feed `ci-complete`, the single required status check — so any job added later must join its `needs:` list or it will not actually gate anything.
 
@@ -310,7 +310,7 @@ git config core.hooksPath .githooks
 
 Skip it with `git commit --no-verify` — reasonable for a docs-only commit, and not a way past a red suite: `main` requires `ci-complete`, so the commit still cannot merge.
 
-A handful of checks in `test_unit.py` keep both nets honest: that the hook exists and is executable, that it runs both suites and needs nothing installed, that CI runs both suites and covers the declared Python floor, that every action is pinned to a full SHA, and that every job feeds `ci-complete`. None of those failures announce themselves — a hook without its executable bit is skipped in silence, and a job left outside the gate simply never blocks anything.
+A handful of checks in `test_unit.py` keep both nets honest: that the hook exists and is executable, that it runs both suites and needs nothing installed, that CI runs both suites and covers the declared Python floor, that every action in every workflow is pinned to a full SHA, and that every job feeds `ci-complete`. None of those failures announce themselves — a hook without its executable bit is skipped in silence, and a job left outside the gate simply never blocks anything.
 
 ---
 
@@ -319,7 +319,7 @@ A handful of checks in `test_unit.py` keep both nets honest: that the hook exist
 ```
 meal-manager/
 ├── src/
-│   ├── __init__.py            # Package marker + atomic_write_json helper
+│   ├── __init__.py            # atomic_write_json and unreadable_json helpers; re-exports data_lock
 │   ├── filelock.py            # Cross-process advisory lock over the whole data directory
 │   ├── dish.py                # Dish dataclass — recipe model (essential/optional ingredients)
 │   ├── suggestion.py          # Scoring engine — ranks dishes by availability + recency
@@ -371,19 +371,23 @@ meal-manager/
 │       ├── engine.py          # Pure mutations on a DIISession
 │       ├── presenter.py       # LLM-facing response shape
 │       └── finalizer.py       # Commits a session via injected repositories
-├── data/
+├── data/                      # Not in the repository: the tools create each file when first needed
 │   ├── dishes.json            # Recipe catalog (dishes with ingredients and optional instructions)
 │   ├── fridge.json            # Fridge inventory (ingredient → portion count or {count, expires_on})
 │   ├── history.json           # Cooking history (append-only log of cook events)
-│   ├── aliases.json           # (created lazily) Ingredient aliases (alias → canonical)
-│   ├── tuning.json            # (created lazily) Online-learner state for the suggestion blend
-│   ├── sessions/              # (created lazily) DII session backups for crash recovery
-│   └── .lock                  # (created lazily) Advisory cross-process lock for the whole data directory
+│   ├── aliases.json           # Ingredient aliases (alias → canonical), from the first merge on
+│   ├── tuning.json            # Online-learner state for the suggestion blend
+│   ├── sessions/              # DII session backups for crash recovery
+│   └── .lock                  # Advisory cross-process lock for the whole data directory
+├── .githooks/
+│   └── pre-commit             # Both suites before every commit (git config core.hooksPath .githooks)
 ├── .github/
+│   ├── dependabot.yml         # Weekly updates for the pinned GitHub Actions
 │   └── workflows/
-│       └── tests.yml          # CI — tests, types (mypy), and coverage jobs behind a ci-complete gate
+│       ├── tests.yml          # CI — tests, types (mypy), and coverage jobs behind a ci-complete gate
+│       └── semantic-diff-weaver.yml  # Advisory review comment on each pull request; gates nothing
 ├── plugin.yaml                # Hermes plugin manifest (name, version, provided tools)
-├── pyproject.toml             # Tool configuration only (mypy, ruff, coverage) — no [project] table
+├── pyproject.toml             # Tool configuration only (mypy, ruff) — no [project] table
 ├── __init__.py                # Plugin entry point — register(ctx, *, data_dir=None)
 ├── test_unit.py               # Unit tests for domain logic modules
 ├── test_integration.py        # Integration smoke test
@@ -391,6 +395,7 @@ meal-manager/
 ├── AGENTS.md                  # Repository guidance for agentic coding work
 ├── CLAUDE.md                  # Development guidelines for Claude Code
 ├── LICENSE                    # GPLv3 license text
+├── SECURITY.md                # How to report a vulnerability, and what is in scope
 └── README.md                  # This file — project overview and usage guide
 ```
 
