@@ -101,3 +101,21 @@ git config core.hooksPath .githooks
 Skip it with `git commit --no-verify` — reasonable for a docs-only commit, and not a way past a red suite: `main` requires `ci-complete`, so the commit still cannot merge.
 
 A handful of checks in `test_unit.py` keep both nets honest: that the hook exists and is executable, that it runs both suites and needs nothing installed, that CI runs both suites and covers the declared Python floor, that every action in every workflow is pinned to a full SHA, and that every job feeds `ci-complete`. None of those failures announce themselves — a hook without its executable bit is skipped in silence, and a job left outside the gate simply never blocks anything.
+
+## The README banner
+
+The banner at the top of the README is two SVG files, [`.github/assets/banner-light.svg`](.github/assets/banner-light.svg) and [`banner-dark.svg`](.github/assets/banner-dark.svg), and GitHub shows the one that matches the reader's theme. Their text is drawn as outlines so that it looks the same on every system, which also means it cannot be edited in the SVG. To change a word, edit [`.github/assets/make_banner.py`](.github/assets/make_banner.py) and run it again. Like `mypy` and `coverage`, it is a development tool that nothing in the plugin imports, and it has its own requirements: `fonttools` and `uharfbuzz` in a virtualenv, and the Inter 4.0 fonts (`apt install fonts-inter` on Debian and Ubuntu).
+
+```bash
+python3 -m venv .venv
+```
+
+```bash
+.venv/bin/pip install fonttools==4.69.1 uharfbuzz==0.57.0
+```
+
+```bash
+.venv/bin/python .github/assets/make_banner.py
+```
+
+With those versions it redraws the committed banners byte for byte. If the fonts are somewhere else, pass their folder with `--fonts`. Keep the chat true to "Your first dinner" in the README, and when the words change, update the banner's `alt` text there too.

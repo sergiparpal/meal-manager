@@ -158,7 +158,7 @@ meal-manager/
 ├── .githooks/
 │   └── pre-commit             # Both suites before every commit (git config core.hooksPath .githooks)
 ├── .github/
-│   ├── assets/                # README banner, light and dark
+│   ├── assets/                # README banner, light and dark, and make_banner.py that draws it
 │   ├── dependabot.yml         # Weekly updates for the pinned GitHub Actions
 │   └── workflows/
 │       ├── tests.yml          # CI — tests, types (mypy), and coverage jobs behind a ci-complete gate

@@ -8,7 +8,7 @@ Read `AGENTS.md` before starting — it contains additional repository-specific 
 
 A meal planning and fridge inventory manager structured as a Hermes plugin. The entry point is `__init__.py:register(ctx)`, which auto-discovers the twenty-seven tool handlers under `src/handlers/` and installs the skill. All state is persisted in JSON files under `data/`.
 
-Python 3.12+, no external **runtime** dependencies (stdlib only). `mypy`, `ruff` and `coverage` are development-only tools: `mypy` and `coverage` run in CI, pinned there, while `ruff` runs only by hand, and `pyproject.toml` configures `mypy` and `ruff`. Nothing under `src/` or `__init__.py` imports them, and no runtime code depends on them.
+Python 3.12+, no external **runtime** dependencies (stdlib only). `mypy`, `ruff` and `coverage` are development-only tools: `mypy` and `coverage` run in CI, pinned there, while `ruff` runs only by hand, and `pyproject.toml` configures `mypy` and `ruff`. Nothing under `src/` or `__init__.py` imports them, and no runtime code depends on them. The same goes for `fonttools` and `uharfbuzz`, which only `.github/assets/make_banner.py` needs, to redraw the README banner (see `CONTRIBUTING.md`).
 
 ## Commands
 
