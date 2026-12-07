@@ -2693,6 +2693,42 @@ def test_register_without_register_skill():
           f"got {[r.getMessage() for r in records]}")
 
 
+# Hermes lists every file under these folders, next to the skill file, as the
+# skill's linked files, and skill_view serves each one by that path
+# (tools/skills_tool_plugin.py, _SUPPORT_DIRS, since Hermes v0.21.6).
+_SKILL_SUPPORT_DIRS = ("references", "templates", "assets", "scripts")
+
+
+def test_skill_guide_is_linked():
+    print("\n-- the files skill.md sends the agent to --")
+    # skill.md sits at the plugin root, so that is where Hermes looks.
+    text = (_PLUGIN_DIR / "skill.md").read_text(encoding="utf-8")
+    named = sorted(set(re.findall(
+        rf"\b(?:{'|'.join(_SKILL_SUPPORT_DIRS)})/[\w./-]+\.\w+", text)))
+    check("skill.md sends the agent to the DII guide",
+          "references/dii.md" in named, f"got {named}")
+    unreadable = [p for p in named if not (_PLUGIN_DIR / p).is_file()
+                  or not (_PLUGIN_DIR / p).read_text(encoding="utf-8").strip()]
+    check("every file skill.md names is there, and not empty",
+          unreadable == [], f"missing or empty: {unreadable}")
+    # Anything else in those folders would reach the agent as part of the
+    # skill, with nothing in skill.md saying what it is for.
+    linked = sorted(
+        f.relative_to(_PLUGIN_DIR).as_posix()
+        for folder in _SKILL_SUPPORT_DIRS if (_PLUGIN_DIR / folder).is_dir()
+        for f in (_PLUGIN_DIR / folder).rglob("*") if f.is_file())
+    check("Hermes would show the agent no file skill.md does not name",
+          [p for p in linked if p not in named] == [], f"linked: {linked}")
+    guide_path = _PLUGIN_DIR / "references" / "dii.md"
+    guide = guide_path.read_text(encoding="utf-8") if guide_path.is_file() else ""
+    dii_tools = [name for name, _, _ in _handlers_pkg.iter_tools()
+                 if name.startswith("dii_")
+                 or name in ("init_ingredient_session", "finalize_ingredient_session")]
+    check("the DII guide names every DII tool",
+          len(dii_tools) == 8 and all(f"`{n}`" in guide for n in dii_tools),
+          f"not named: {[n for n in dii_tools if f'`{n}`' not in guide]}")
+
+
 # ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
@@ -2832,6 +2868,7 @@ def main():
         run(test_plugin_yaml_matches_registered_tools)
         run(test_register_wires_every_tool)
         run(test_register_without_register_skill)
+        run(test_skill_guide_is_linked)
 
         # These overwrite dishes.json wholesale — keep them last.
         run(test_dii_session_id_traversal_rejected)
