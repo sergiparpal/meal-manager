@@ -70,6 +70,7 @@ To record an expiry date, map the name to an object instead: `{"milk": {"count":
   - The user lists what they have and wants to update it.
 - **Directive:** when the user corrects an estimate ("I actually have two onions left", "I've only got one portion of rice"), use `set`, not `add`. `set` overwrites the count outright — including to `0` for "I ran out" and to `null` for "this is a staple I always have". Using `add` here would compound the error rather than correct it.
 - **Directive:** turn amounts into portions. When the user says how much they have ("a dozen eggs", "a big bag of rice", "two chicken breasts"), estimate how many dishes it covers and send that count with the object form: a dozen eggs is about three meals' worth, so `{"eggs": 3}`. An amount is not a portion count: twelve eggs are neither 12 portions nor 1. Keep the list form, one portion each, for items named without an amount ("potatoes", "some parmesan"), and tell the user your estimate in plain words ("I've counted the eggs as about three meals' worth") so they can correct it.
+- **Directive:** when the user changes items by their number in a numbered list or table you showed ("remove 4"), the number refers to that list, the last one they saw, even after a change has moved the rows: never number the fridge again yourself. Say which ingredient each number was, and once it's done, show the list again with its new numbers.
 
 ### `register_cooked_meal`
 
