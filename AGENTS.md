@@ -187,7 +187,7 @@ python3 -c "import sys, importlib, pathlib; sys.path.insert(0, str(pathlib.Path(
 
 - Make the smallest correct change.
 - Avoid broad refactors unrelated to the task.
-- Do not rename persisted keys or tool `NAME` constants without updating every consumer (handler module name, `plugin.yaml`, `skill.md`, tests).
+- Do not rename persisted keys or tool `NAME` constants without updating every consumer (handler module name, `plugin.yaml`, `skill.md`, `references/dii.md`, tests).
 - Keep top-level `__init__.py` minimal — it should only walk `src/handlers/`, register each tool (appending `SKILL_POINTER` to its description when the host can register the skill) and register the skill. Tool definitions belong in their own modules under `src/handlers/`.
 - Do not edit live `data/` files unless the task explicitly requires it.
 - If you touch persistence or DII, run both test scripts before finishing.
@@ -209,7 +209,8 @@ python3 -c "import sys, importlib, pathlib; sys.path.insert(0, str(pathlib.Path(
 - Keep each handler module's `SCHEMA["description"]` in sync with the actual handler behavior — schema and code live side by side.
 - Keep `SCHEMA` plain JSON Schema with `description` on top, and never add a `parameters` key: `register()` rebuilds it into the `{name, description, parameters}` function shape Hermes reads, and a pre-wrapped schema would be wrapped twice.
 - Keep `plugin.yaml` aligned with the modules under `src/handlers/` (the auto-registration is the source of truth for what is registered, but `plugin.yaml` is read by Hermes for discovery).
-- Keep `skill.md` aligned with DII behavior and user-facing interaction flow.
+- Keep `skill.md` and `references/dii.md`, the DII guide it sends the agent to, aligned with DII behavior and user-facing interaction flow.
+- Keep `skill.md` to what the tool descriptions leave out: the agent reads a tool's description before calling it, so a fact about what a tool takes or returns belongs in its `SCHEMA["description"]`, not in both.
 - Use `README.md` as the source of truth for the high-level project summary and examples.
 
 ## Editor Rules

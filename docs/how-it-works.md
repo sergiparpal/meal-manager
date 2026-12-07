@@ -73,7 +73,7 @@ The plugin is loaded by a Hermes agent via the `register(ctx)` entry point in `_
 
 All handlers follow the signature `def handler(args: dict, **kwargs) -> str` and return JSON strings.
 
-See [`skill.md`](../skill.md) for detailed instructions on when and how an AI assistant should invoke each tool.
+See [`skill.md`](../skill.md) for the instructions on when and how an AI assistant should invoke each tool, and [`references/dii.md`](../references/dii.md) for the DII guide it reads before building a dish step by step.
 
 ---
 
@@ -171,6 +171,8 @@ meal-manager/
 ├── test_unit.py               # Unit tests for domain logic modules
 ├── test_integration.py        # Integration smoke test
 ├── skill.md                   # Prompt instructions defining when/how to call each tool
+├── references/
+│   └── dii.md                 # The DII guide: a file of the same skill, read only before a DII session
 ├── AGENTS.md                  # Repository guidance for agentic coding work
 ├── CLAUDE.md                  # Development guidelines for Claude Code
 ├── CONTRIBUTING.md            # Working on the plugin: checkout, tests, hook, CI

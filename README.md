@@ -212,7 +212,7 @@ Meal Manager is plain Python 3.12+ using only the standard library, and it keeps
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) covers working from a local checkout, the tests, the pre-commit hook and CI.
 - [docs/how-it-works.md](docs/how-it-works.md) is the inside view: the design, the twenty-seven tools the agent calls, every feature in detail, the project layout and the data files.
-- [skill.md](skill.md) is what the agent is told about when and how to call each tool.
+- [skill.md](skill.md) is what the agent is told about when and how to call each tool, and [references/dii.md](references/dii.md) is the guide it reads before building a recipe step by step.
 
 ---
 
