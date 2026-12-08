@@ -2693,6 +2693,57 @@ def test_register_without_register_skill():
           f"got {[r.getMessage() for r in records]}")
 
 
+# Hermes v0.23.6 defers plugin tools: instead of their schemas, the model gets
+# a catalog with one line per tool, the first sentence of its description
+# clipped at 80 characters (tools/tool_search_catalog.py, _short_desc), and
+# reads the rest only when it asks for the tool with tool_describe.
+_CATALOG_LINE_MAX_CHARS = 80
+_SENTENCE_END = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<!\betc)[.!?](?=\s|$)")
+
+
+def test_catalog_lines_read_on_their_own():
+    print("\n-- each tool's line in Hermes's tool catalog --")
+    lines = {}
+    for name, schema, _ in _handlers_pkg.iter_tools():
+        # What register() hands a host that can register the skill.
+        text = " ".join((schema["description"] + _pkg.SKILL_POINTER).split())
+        end = _SENTENCE_END.search(text)
+        lines[name] = text[:end.end()] if end else text
+    clipped = {n: len(line) for n, line in lines.items()
+               if len(line) > _CATALOG_LINE_MAX_CHARS}
+    check("every first sentence fits its catalog line, so none is cut short",
+          clipped == {}, f"over {_CATALOG_LINE_MAX_CHARS} chars: {clipped}")
+    # The agent reads the catalog before the skill, the only place that says
+    # what DII means.
+    jargon = sorted(n for n, line in lines.items() if re.search(r"\bDII\b", line))
+    check("no catalog line says DII", jargon == [], f"got {jargon}")
+
+
+def test_search_finds_tools_in_the_skills_words():
+    print("\n-- tool_search finds each tool by the skill's name for it --")
+    # Hermes's tool_search offers only the tools that carry the query's rarest
+    # word (tools/tool_search_catalog.py, _gate_token), and indexes each tool's
+    # name and whole description. So a search in the skill's words comes back
+    # empty, or with other tools, when no description has that word: in an E2E
+    # run, gpt-6-luna searched "list_fridge fridge inventory", got only
+    # update_fridge_inventory and clear_fridge, and told the user the tool that
+    # shows the fridge was not available.
+    skill = (_PLUGIN_DIR / "skill.md").read_text(encoding="utf-8")
+    check("skill.md names the step-by-step flow DII and the fridge an inventory",
+          "Dynamic Ingredient Interface (DII)" in skill and "fridge inventory" in skill)
+    text = {name: f"{name} {schema['description']}".lower()
+            for name, schema, _ in _handlers_pkg.iter_tools()}
+    flow = sorted(n for n in text if n.startswith("dii_")
+                  or n in ("init_ingredient_session", "finalize_ingredient_session"))
+    check("every tool of the step-by-step flow says DII in its name or description",
+          len(flow) == 8 and all("dii" in text[n] for n in flow),
+          f"flow {flow}, without DII: {[n for n in flow if 'dii' not in text[n]]}")
+    fridge = ["clear_fridge", "list_fridge", "update_fridge_inventory"]
+    check("every fridge tool says inventory",
+          all("inventory" in text[n] for n in fridge),
+          f"without it: {[n for n in fridge if 'inventory' not in text[n]]}")
+
+
 # Hermes lists every file under these folders, next to the skill file, as the
 # skill's linked files, and skill_view serves each one by that path
 # (tools/skills_tool_plugin.py, _SUPPORT_DIRS, since Hermes v0.21.6).
@@ -2868,6 +2919,8 @@ def main():
         run(test_plugin_yaml_matches_registered_tools)
         run(test_register_wires_every_tool)
         run(test_register_without_register_skill)
+        run(test_catalog_lines_read_on_their_own)
+        run(test_search_finds_tools_in_the_skills_words)
         run(test_skill_guide_is_linked)
 
         # These overwrite dishes.json wholesale — keep them last.

@@ -7,9 +7,10 @@ NAME = "dii_add_manual"
 
 SCHEMA = {
     "description": (
-        "Manually add an ingredient to a DII session that was not in the "
-        "suggestion queue. Use when the user names a custom ingredient to "
-        "add directly rather than accepting the current suggestion."
+        "Add an ingredient the user names while building a recipe step by "
+        "step. Use it for one that was not in the suggestion queue, when the "
+        "user names a custom ingredient to add directly rather than accepting "
+        "the current suggestion."
     ),
     "type": "object",
     "properties": {

@@ -18,7 +18,8 @@ DAMAGED_WARNING = (
 
 SCHEMA = {
     "description": (
-        "Return the current contents of the fridge as "
+        "List the fridge inventory, with portion counts and expiry dates. "
+        "Returns the current contents as "
         "{in_stock: {ingredient: portion_count}, out_of_stock: [ingredient]}. "
         "A portion count of null means a pantry staple that never runs out "
         "(salt, oil, spices); a number is roughly how many dishes' worth is on "

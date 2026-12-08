@@ -7,8 +7,8 @@ NAME = "dii_skip_suggested"
 
 SCHEMA = {
     "description": (
-        "Skip/reject the currently shown ingredient suggestion in a DII "
-        "session without adding it. Advances to the next suggestion."
+        "Skip the suggested ingredient while building a recipe step by step. "
+        "Rejects it without adding it and advances to the next suggestion."
     ),
     "type": "object",
     "properties": {

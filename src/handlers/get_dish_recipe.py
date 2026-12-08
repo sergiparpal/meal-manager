@@ -7,10 +7,11 @@ NAME = "get_dish_recipe"
 
 SCHEMA = {
     "description": (
-        "Return the complete recipe for one dish: its essential ingredients, "
-        "its optional ingredients, and its cooking instructions (null when "
-        "none have been recorded). Use when the user asks how to cook "
-        "something, what goes into a dish, or to read back the steps."
+        "Return the complete recipe for one dish: its ingredients and cooking "
+        "steps. Essential and optional ingredients are listed apart, and the "
+        "instructions are null when none have been recorded. Use when the "
+        "user asks how to cook something, what goes into a dish, or to read "
+        "back the steps."
     ),
     "type": "object",
     "properties": {

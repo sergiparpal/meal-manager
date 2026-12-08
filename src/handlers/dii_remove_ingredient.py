@@ -7,7 +7,7 @@ NAME = "dii_remove_ingredient"
 
 SCHEMA = {
     "description": (
-        "Remove a specific ingredient from a DII session's selected list. "
+        "Remove a selected ingredient while building a recipe step by step. "
         "If the removed ingredient was essential, the response includes "
         "recalculation_needed=true signaling the agent should re-evaluate "
         "the remaining suggestions."
