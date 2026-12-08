@@ -15,7 +15,8 @@ DAMAGED_WARNING = (
 
 SCHEMA = {
     "description": (
-        "List every dish in the recipe catalog, sorted by name, as "
+        "List every dish in the recipe catalog, sorted by name, with its "
+        "ingredients. Returns "
         "{dishes: [{name, essential, optional, has_instructions}], count}. "
         "Cooking steps are left out to keep the listing short; read them for "
         "one dish with get_dish_recipe. Use when the user asks which recipes "

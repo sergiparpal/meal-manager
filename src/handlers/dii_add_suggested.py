@@ -7,9 +7,9 @@ NAME = "dii_add_suggested"
 
 SCHEMA = {
     "description": (
-        "Accept the currently shown ingredient suggestion in a DII session. "
-        "Adds it to the selected list and reveals the next suggestion from "
-        "the hidden queue."
+        "Accept the suggested ingredient while building a recipe step by "
+        "step. Adds it to the selected list and reveals the next suggestion "
+        "from the hidden queue."
     ),
     "type": "object",
     "properties": {

@@ -7,11 +7,12 @@ NAME = "finalize_ingredient_session"
 
 SCHEMA = {
     "description": (
-        "Finalize a DII session, committing the selected ingredients. "
-        "Can optionally add ingredients to the fridge and/or create/update "
-        "the dish in the catalog. The session is marked finalized rather than "
-        "deleted, so calling this again is a no-op that reports a warning; it "
-        "is reclaimed by TTL cleanup."
+        "Finish building a recipe step by step, saving the selected "
+        "ingredients. Commits the DII session, and can optionally add "
+        "ingredients to the fridge and/or create/update the dish in the "
+        "catalog. The session is marked "
+        "finalized rather than deleted, so calling this again is a no-op that "
+        "reports a warning; it is reclaimed by TTL cleanup."
     ),
     "type": "object",
     "properties": {

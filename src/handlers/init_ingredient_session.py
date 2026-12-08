@@ -18,11 +18,13 @@ DEFAULT_PRE_SELECT = 3
 
 SCHEMA = {
     "description": (
-        "Initialize a Dynamic Ingredient Interface session for a dish. "
-        "The agent provides ranked ingredient suggestions. Top N are auto-selected. "
-        "Returns session state with the first hidden suggestion revealed. "
-        "To recalculate after removing an essential ingredient, pass the existing "
-        "session_id — the session will be reset in place and the same id reused."
+        "Start building a recipe step by step, one ingredient suggestion at "
+        "a time. Initializes a Dynamic Ingredient Interface (DII) session from "
+        "the ranked ingredient suggestions the agent provides. Top N are "
+        "auto-selected. Returns session state with the first hidden suggestion "
+        "revealed. To recalculate after removing an essential ingredient, pass "
+        "the existing session_id — the session will be reset in place and the "
+        "same id reused."
     ),
     "type": "object",
     "properties": {

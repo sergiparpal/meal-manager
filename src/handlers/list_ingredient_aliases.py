@@ -7,10 +7,10 @@ NAME = "list_ingredient_aliases"
 
 SCHEMA = {
     "description": (
-        "List the ingredient aliases recorded by merge_ingredient_alias, as "
-        "{alias: canonical_name}. Use when the user asks which spellings have "
-        "been merged, or to check whether a name is already canonicalized "
-        "before merging it again."
+        "List the ingredient aliases recorded by merge_ingredient_alias. "
+        "Returns {alias: canonical_name}. Use when the user asks which "
+        "spellings have been merged, or to check whether a name is already "
+        "canonicalized before merging it again."
     ),
     "type": "object",
     "properties": {},

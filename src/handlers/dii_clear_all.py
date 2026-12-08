@@ -7,9 +7,9 @@ NAME = "dii_clear_all"
 
 SCHEMA = {
     "description": (
-        "Clear all selected ingredients from a DII session, resetting the "
-        "essential and optional lists. Sets recalculation_needed=true when "
-        "something was actually cleared."
+        "Clear every selected ingredient while building a recipe step by "
+        "step. Resets the essential and optional lists, and sets "
+        "recalculation_needed=true when something was actually cleared."
     ),
     "type": "object",
     "properties": {

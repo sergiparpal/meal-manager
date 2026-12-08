@@ -7,9 +7,9 @@ NAME = "dii_get_state"
 
 SCHEMA = {
     "description": (
-        "Get the current state of a DII session without modifying it. "
-        "Returns the full session state including next_actions and instructions "
-        "to guide the interaction flow."
+        "Get the state of a recipe being built step by step, without "
+        "changing it. Returns the full session state including next_actions "
+        "and instructions to guide the interaction flow."
     ),
     "type": "object",
     "properties": {
