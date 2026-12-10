@@ -28,7 +28,7 @@ jobs:
         with:
           fetch-depth: 0
       - id: weaver
-        uses: sergiparpal/semantic-diff-weaver@ced39ebd8a167d04a9a2dece25f2a3bdf2507cfb # v0.35.0
+        uses: sergiparpal/semantic-diff-weaver@fa63d29f9d474c7b6dfc75bc177f76c2df46f362 # v0.35.1
         with:
           include: |
             __init__.py
