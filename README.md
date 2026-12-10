@@ -34,6 +34,12 @@
 
 No forms and no commands to learn: you talk to your assistant as you already do. Your recipes, fridge and cooking history are saved in a few plain files alongside Hermes, and the plugin needs no account and no API key of its own.
 
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/842292a3-216c-4ed2-bb04-5c97f48f14e5" alt="Hermes Desktop, partway through a first evening. The agent has just asked which ingredients the user has on hand. The user types “A dozen eggs, spaghetti, bacon, potatoes, some parmesan and rice. Olive oil and salt I always have.” The agent uses four tools and replies: “I’d make carbonara tonight. You have everything for it, including parmesan. A potato omelette is another option. I’ve saved your ingredients and counted the dozen eggs as about three meals’ worth. I’ve marked olive oil and salt as staples.”">
+</p>
+
+<p align="center"><sub>Tell it what's in your fridge and it suggests tonight's dinner. A short cut from <a href="#in-hermes-desktop">the whole first evening</a>, recorded in Hermes Desktop.</sub></p>
+
 ---
 
 ## Your first dinner
@@ -83,12 +89,12 @@ That is the whole loop: describe your recipes once, then just mention what you b
 
 The same evening, recorded in Hermes Desktop. The replies come straight from the agent, so the wording differs from the walkthrough above, but the steps match: it offers to set up recipes, asks before saving them, turns the fridge into suggestions, logs the meal, and a new session picks up where the last one left off.
 
-https://github.com/user-attachments/assets/db7a98c4-795d-48dc-bc55-55932c276227
+https://github.com/user-attachments/assets/95c83aed-9559-4db6-b025-785f12bd053f
 
 <details>
 <summary>How this was recorded</summary>
 
-Recorded with Meal Manager v0.3.3 on Hermes v0.22.5, with GPT-6.1 Terra at medium reasoning through the ChatGPT Codex subscription, in a fresh profile with Hermes's background skill and memory review turned off, so nothing from earlier runs could leak in. The app's UI scale and chat text size were set to 150% so the text stays readable at README width. Both sessions ran the same day. Stretches where nothing changes on screen, while the agent works or before each message is sent, are shortened; nothing else is edited. The first reply of each session shows a failed lookup of `plugin:meal_manager:assistant` before the skill loads: that is a Hermes v0.22.5 bug, fixed in Hermes v0.22.6 by [NousResearch/hermes-agent#143784](https://github.com/NousResearch/hermes-agent/pull/143784).
+Recorded with Meal Manager v0.6.1 on Hermes v0.23.6, with GPT-6.1 Terra at medium reasoning through the ChatGPT Codex subscription, in a fresh profile with Hermes's memory and its background skill and memory review turned off, so nothing from earlier runs could leak in. The app's UI scale and chat text size were set to 150% so the text stays readable at README width. Both sessions ran the same day. Stretches where nothing changes on screen, while the agent works or before each message is sent, are shortened; nothing else is edited. The clip near the top of this page is the fourth message of the first session, cut the same way with shorter waits.
 
 </details>
 
