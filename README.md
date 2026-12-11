@@ -22,6 +22,7 @@
   <a href="#in-hermes-desktop"><b>Watch it</b></a> ·
   <a href="#installation"><b>Install</b></a> ·
   <a href="#what-you-can-say"><b>What you can say</b></a> ·
+  <a href="#common-questions"><b>Questions</b></a> ·
   <a href="#for-developers"><b>For developers</b></a>
 </p>
 
@@ -138,13 +139,6 @@ Installing registers the twenty-seven tools along with `skill.md` as the skill `
 
 </details>
 
-<details>
-<summary><b>Where your recipes and fridge are kept</b></summary>
-
-In a few plain JSON files in the plugin's `data/` folder, which the tools create when they first need them; each Hermes profile has its own. If the file with your recipes, your fridge or your cooking history gets damaged, say after a broken hand edit, the agent tells you, and the next save keeps the damaged file aside instead of writing over it. The formats are described in [How Meal Manager works](docs/how-it-works.md#data-format-reference).
-
-</details>
-
 ---
 
 ## What you can say
@@ -203,6 +197,66 @@ When you add a new dish without listing its ingredients, the agent starts a step
 Reply naturally — *"yes"*, *"skip"*, *"remove X"*, *"also add Y"*, or *"done"* when finished. There's no menu to navigate.
 
 **First time?** If your catalog is empty or has fewer than five dishes, the agent will proactively offer to help populate it — just tell it what you usually cook and it will infer ingredients, confirm them with you, and save everything in one batch.
+
+---
+
+## Common questions
+
+<details>
+<summary><b>Does it cost anything?</b></summary>
+
+Meal Manager is free, and so is Hermes Agent: both are open source. What can cost money is the AI model Hermes talks to, and that depends on the provider you set up in Hermes: some charge for what you use, others come with a subscription. Meal Manager was tested through a ChatGPT subscription (see [Which model to use](#which-model-to-use)).
+
+The plugin has no account, fee or API key of its own. It does add to what the agent reads: the list of its tools in every conversation, and in conversations about food, its instructions and your recipes and fridge as well. With a provider that charges for what you use, that extra reading is the plugin's only cost.
+
+</details>
+
+<details>
+<summary><b>Does it work in Spanish, or in my language?</b></summary>
+
+Yes. The agent talks with you in the language you write in, and saves recipes and ingredients under the names you use, accents included. Meal Manager's end-to-end tests are conversations in Spanish.
+
+The check that stops "tomate" and "tomates" from becoming two ingredients knows Spanish and English plurals, so in another language it can miss one. If an ingredient ever ends up under two names, tell the agent they are the same thing and it merges them.
+
+</details>
+
+<details>
+<summary><b>Where are my recipes kept, and who can see them?</b></summary>
+
+In a few plain JSON files that the tools create when they first need them, in the plugin's `data/` folder on the computer where Hermes runs; each Hermes profile has its own. To keep a copy, copy that folder: in a default setup it is `~/.hermes/plugins/meal_manager/data/`. The formats are described in [How Meal Manager works](docs/how-it-works.md#data-format-reference).
+
+The plugin itself never connects to the internet. To answer you, though, the agent reads what it needs from those files, and what it reads becomes part of the conversation, which Hermes sends to your AI provider like everything else you write.
+
+If the file with your recipes, your fridge or your cooking history gets damaged, say after a broken hand edit, the agent tells you, and the next save keeps the damaged file aside instead of writing over it.
+
+</details>
+
+<details>
+<summary><b>Do I have to weigh food or count exact amounts?</b></summary>
+
+No. The fridge keeps rough portions: about one meal's worth of an ingredient is one portion, and each meal you log uses one portion of each of its essential ingredients. Things you always have, like salt or olive oil, are staples and never run out. When a count drifts from what's really there, just say so: *"there's rice for two more meals"*, *"we're out of milk"*.
+
+</details>
+
+<details>
+<summary><b>What if the agent gets something wrong?</b></summary>
+
+Tell it, as you would tell a person. It can fix a recipe, correct what's in the fridge, take back a meal you didn't cook and put back what that meal used, or merge two names for the same ingredient; the phrases are under [What you can say](#what-you-can-say). With the [recommended models](#which-model-to-use), it also checks with you before saving a recipe, and before deleting one or emptying the fridge, which can't be undone.
+
+</details>
+
+<details>
+<summary><b>Will an update erase my recipes?</b></summary>
+
+No. Updating replaces the plugin's code and leaves its `data/` folder alone, so your recipes, fridge and cooking history stay as they are. To update:
+
+```bash
+hermes plugins update meal_manager
+```
+
+For another profile, put `-p <profile>` after `hermes`, as when installing.
+
+</details>
 
 ---
 
