@@ -222,11 +222,11 @@ The plugin has no account, fee or API key of its own. It does add to what the ag
 </details>
 
 <details>
-<summary><b>Does it work in Spanish, or in my language?</b></summary>
+<summary><b>Does it work in my language?</b></summary>
 
-Yes. The agent talks with you in the language you write in, and saves recipes and ingredients under the names you use, accents included. Meal Manager's end-to-end tests are conversations in Spanish.
+It should. The agent talks with you in the language you write in, and saves recipes and ingredients under the names you use, accents included. Meal Manager has been tested end to end in English and in Spanish; other languages have not been tested.
 
-The check that stops "tomate" and "tomates" from becoming two ingredients knows Spanish and English plurals, so in another language it can miss one. If an ingredient ever ends up under two names, tell the agent they are the same thing and it merges them.
+The check that stops "tomate" and "tomates" from becoming two ingredients knows Spanish and English plurals, so in other languages it can miss one. If an ingredient ever ends up under two names, tell the agent they are the same thing and it merges them.
 
 </details>
 
