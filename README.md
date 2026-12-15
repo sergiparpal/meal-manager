@@ -173,7 +173,7 @@ Example phrases and what the agent will do behind the scenes:
 **Managing the fridge**
 
 - *"What do I have in the fridge?"* — returns the current inventory.
-- *"Show me my fridge as a table, with a number on each row."* — lists everything with row numbers, so you can then say *"remove 4 and set 2 to two portions"*. After each change it shows the list again with the new numbers. In Telegram, expect a numbered list instead of a table.
+- *"Show me my fridge as a table, with a number on each row."* — lists everything with row numbers, so you can then say *"remove 4 and set 2 to two portions"*.
 - *"Empty the fridge, I'm going on vacation."* — says how many ingredients would go, pantry staples included, and clears them once you say yes.
 - *"The milk is good until Friday."* — records the date, and from then on the fridge list points out what is about to expire or already past its date.
 - *"Scallions and spring onions are the same thing."* — merges the two names in your recipes and your fridge, and remembers it from then on.
@@ -248,6 +248,15 @@ If the file with your recipes, your fridge or your cooking history gets damaged,
 <summary><b>Do I have to weigh food or count exact amounts?</b></summary>
 
 No. The fridge keeps rough portions: about one meal's worth of an ingredient is one portion, and each meal you log uses one portion of each of its essential ingredients. Things you always have, like salt or olive oil, are staples and never run out. When a count drifts from what's really there, just say so: *"there's rice for two more meals"*, *"we're out of milk"*.
+
+</details>
+
+<details>
+<summary><b>Can I see my fridge as a table and change it by row number?</b></summary>
+
+Yes, just ask: *"Show me what's in my fridge as a table, with a number on each row."* Then use the numbers: *"Remove 4 and set 2 to two portions."* The agent changes only those rows and tells you what it changed. When a row goes, the ones below it move up, so it shows you the table again with the new numbers.
+
+How it looks depends on where you chat. Hermes Desktop shows a real table, the terminal shows text lined up in columns, and on Telegram you'll most likely get a numbered list. The numbers work the same way everywhere.
 
 </details>
 
