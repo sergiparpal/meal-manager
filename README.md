@@ -36,7 +36,7 @@
 No forms and no commands to learn: you talk to your assistant as you already do. Your recipes, fridge and cooking history are saved in a few plain files alongside Hermes, and the plugin needs no account and no API key of its own.
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/842292a3-216c-4ed2-bb04-5c97f48f14e5" alt="Hermes Desktop, partway through a first evening. The agent has just asked which ingredients the user has on hand. The user types “A dozen eggs, spaghetti, bacon, potatoes, some parmesan and rice. Olive oil and salt I always have.” The agent uses four tools and replies: “I’d make carbonara tonight. You have everything for it, including parmesan. A potato omelette is another option. I’ve saved your ingredients and counted the dozen eggs as about three meals’ worth. I’ve marked olive oil and salt as staples.”">
+  <img src="https://github.com/user-attachments/assets/842292a3-216c-4ed2-bb04-5c97f48f14e5" width="480" alt="Hermes Desktop, partway through a first evening. The agent has just asked which ingredients the user has on hand. The user types “A dozen eggs, spaghetti, bacon, potatoes, some parmesan and rice. Olive oil and salt I always have.” The agent uses four tools and replies: “I’d make carbonara tonight. You have everything for it, including parmesan. A potato omelette is another option. I’ve saved your ingredients and counted the dozen eggs as about three meals’ worth. I’ve marked olive oil and salt as staples.”">
 </p>
 
 <p align="center"><sub>Tell it what's in your fridge and it suggests tonight's dinner. A short cut from <a href="#in-hermes-desktop">the whole first evening</a>, recorded in Hermes Desktop.</sub></p>
