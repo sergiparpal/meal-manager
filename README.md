@@ -90,12 +90,12 @@ That is the whole loop: describe your recipes once, then just mention what you b
 
 The same evening, recorded in Hermes Desktop. The replies come straight from the agent, so the wording differs from the walkthrough above, but the steps match: it offers to set up recipes, asks before saving them, turns the fridge into suggestions, logs the meal, and a new session picks up where the last one left off.
 
+<details>
+<summary><b>Watch the whole evening</b> (2:15)</summary>
+
 https://github.com/user-attachments/assets/95c83aed-9559-4db6-b025-785f12bd053f
 
-<details>
-<summary>How this was recorded</summary>
-
-Recorded with Meal Manager v0.6.1 on Hermes v0.23.6, with GPT-6.1 Terra at medium reasoning through the ChatGPT Codex subscription, in a fresh profile with Hermes's memory and its background skill and memory review turned off, so nothing from earlier runs could leak in. The app's UI scale and chat text size were set to 150% so the text stays readable at README width. Both sessions ran the same day. Stretches where nothing changes on screen, while the agent works or before each message is sent, are shortened; nothing else is edited. The clip near the top of this page is the fourth message of the first session, cut the same way with shorter waits.
+**How it was recorded:** with Meal Manager v0.6.1 on Hermes v0.23.6, with GPT-6.1 Terra at medium reasoning through the ChatGPT Codex subscription, in a fresh profile with Hermes's memory and its background skill and memory review turned off, so nothing from earlier runs could leak in. The app's UI scale and chat text size were set to 150% so the text stays readable at README width. Both sessions ran the same day. Stretches where nothing changes on screen, while the agent works or before each message is sent, are shortened; nothing else is edited. The clip near the top of this page is the fourth message of the first session, cut the same way with shorter waits.
 
 </details>
 
