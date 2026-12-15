@@ -173,6 +173,7 @@ Example phrases and what the agent will do behind the scenes:
 **Managing the fridge**
 
 - *"What do I have in the fridge?"* — returns the current inventory.
+- *"Show me my fridge as a table, with a number on each row."* — lists everything with row numbers, so you can then say *"remove 4 and set 2 to two portions"*. After each change it shows the list again with the new numbers. In Telegram, expect a numbered list instead of a table.
 - *"Empty the fridge, I'm going on vacation."* — says how many ingredients would go, pantry staples included, and clears them once you say yes.
 - *"The milk is good until Friday."* — records the date, and from then on the fridge list points out what is about to expire or already past its date.
 - *"Scallions and spring onions are the same thing."* — merges the two names in your recipes and your fridge, and remembers it from then on.
