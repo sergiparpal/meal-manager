@@ -93,7 +93,11 @@ The same evening, recorded in Hermes Desktop. The replies come straight from the
 <details>
 <summary><b>Watch the whole evening</b> (2:15)</summary>
 
+<table align="center"><tr><td width="480">
+
 https://github.com/user-attachments/assets/95c83aed-9559-4db6-b025-785f12bd053f
+
+</td></tr></table>
 
 **How it was recorded:** with Meal Manager v0.6.1 on Hermes v0.23.6, with GPT-6.1 Terra at medium reasoning through the ChatGPT Codex subscription, in a fresh profile with Hermes's memory and its background skill and memory review turned off, so nothing from earlier runs could leak in. The app's UI scale and chat text size were set to 150% so the text stays readable at README width. Both sessions ran the same day. Stretches where nothing changes on screen, while the agent works or before each message is sent, are shortened; nothing else is edited. The clip near the top of this page is the fourth message of the first session, cut the same way with shorter waits.
 
