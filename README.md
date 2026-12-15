@@ -113,12 +113,12 @@ That is the whole setup: no build step, no dependencies to install, no configura
 
 ### Which model to use
 
-Meal Manager v0.4.0 was tested end to end on Hermes v0.23.1 through the ChatGPT Codex subscription, in twelve scripted conversations: a first dinner, saving and correcting recipes, shopping, cooking, and deleting. Other providers have not been tested.
+Meal Manager was tested end to end through the ChatGPT Codex subscription, in twelve scripted conversations: a first dinner, saving and correcting recipes, shopping, cooking, and deleting. GPT-6.2 Sol was tested with Meal Manager v0.6.1 on Hermes v1.0.2, and the other two with v0.4.0 on Hermes v0.23.1. Other providers have not been tested.
 
 | Model | In those twelve conversations |
 |---|---|
 | ✅ GPT-6.1 Terra | All twelve right, at low, medium and high reasoning |
-| ✅ GPT-6.1 Sol | All twelve right, at low, medium and high reasoning |
+| ✅ GPT-6.2 Sol | All twelve right, at low, medium and high reasoning |
 | ⚠️ GPT-6 Luna | Not recommended: it sometimes saved an ingredient a second time under another spelling, such as "tomate" next to "tomates", and once deleted a recipe without asking first |
 
 Since v0.6.0 the plugin itself turns down a new name that is only a plural or an accent away from a stored one. In ten conversations where the fridge held "tomates" and the user said they had bought "tomate", Luna then kept one ingredient every time. Asking before deleting is still up to the model.
