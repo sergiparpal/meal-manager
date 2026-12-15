@@ -236,6 +236,8 @@ The check that stops "tomate" and "tomates" from becoming two ingredients knows 
 
 In a few plain JSON files that the tools create when they first need them, in the plugin's `data/` folder on the computer where Hermes runs; each Hermes profile has its own. To keep a copy, copy that folder: in a default setup it is `~/.hermes/plugins/meal_manager/data/`. The formats are described in [How Meal Manager works](docs/how-it-works.md#data-format-reference).
 
+You don't need to open those files to see what's in them. Just ask: *"show me my recipes"*, *"what's in my fridge?"* or *"what have I cooked lately?"*, and the agent lists it in the chat.
+
 The plugin itself never connects to the internet. To answer you, though, the agent reads what it needs from those files, and what it reads becomes part of the conversation, which Hermes sends to your AI provider like everything else you write.
 
 If the file with your recipes, your fridge or your cooking history gets damaged, say after a broken hand edit, the agent tells you, and the next save keeps the damaged file aside instead of writing over it.
