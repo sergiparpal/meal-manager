@@ -54,7 +54,8 @@ class CookingEvent:
     ``consumed`` names the fridge items this cook took a portion of, so that
     taking it back can put exactly those back. ``None`` means it was not
     recorded: cooks logged before the field existed, and migrated legacy
-    entries. An empty list means nothing was taken (only staples, say).
+    entries. An empty list means nothing was taken (only food that is not
+    counted, say).
     """
 
     id: str

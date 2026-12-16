@@ -23,8 +23,8 @@ SCHEMA = {
         "Register that a specific dish was cooked. Records it in the cooking "
         "history so the suggestion engine avoids recommending it again too "
         "soon. Also consumes one portion of each essential ingredient from the "
-        "fridge (pantry staples are left untouched). Defaults to today; pass "
-        "'date' to record a past meal."
+        "fridge (food that is not counted is left untouched). Defaults to "
+        "today; pass 'date' to record a past meal."
     ),
     "type": "object",
     "properties": {

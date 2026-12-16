@@ -2241,7 +2241,119 @@ def test_update_fridge_expiry_on_staple():
     # A staple with no date supplied is still the old no-op.
     msg2 = update_fridge_inventory({"action": "add", "ingredients": {"staple_oil": 2}})
     check("a plain add onto a staple is still a no-op",
-          "already a pantry staple" in msg2, f"got {msg2}")
+          "already in stock and not counted" in msg2, f"got {msg2}")
+
+
+def test_uncounted_food_lasts_until_it_runs_out():
+    print("\n-- update_fridge_inventory: food that is not counted, like a packet of flour --")
+    fridge = _repos_mod.fridge_repo.load
+    add_dish({"dish_name": "Unc Pancakes",
+              "ingredients": {"unc_flour": True, "unc_eggs": True}})
+    add_dish({"dish_name": "Unc Croquettes",
+              "ingredients": {"unc_flour": True, "unc_ham": True}})
+    msg = update_fridge_inventory({"action": "add", "ingredients": {
+        "unc_flour": None, "unc_eggs": 3, "unc_ham": 2}})
+    check("the reply says it is not counted", "unc_flour (new -> not counted)" in msg, f"got {msg}")
+
+    register_cooked_meal({"dish_name": "Unc Pancakes"})
+    check("a dish uses up none of it, only what is counted",
+          fridge()["unc_flour"] is None and fridge()["unc_eggs"] == 2, f"got {fridge()}")
+
+    def missing():
+        return parse(get_missing_for_dish({"dish_name": "Unc Croquettes"}))["missing_essential"]
+
+    def run_out():
+        return update_fridge_inventory({"action": "set", "ingredients": {"unc_flour": 0}})
+
+    check("so the other dishes that need it can still be made", missing() == [], f"got {missing()}")
+    msg = run_out()
+    listed = parse(list_fridge({}))
+    check("once the user says it ran out, it is out of stock",
+          "unc_flour (not counted -> 0)" in msg and "unc_flour" in listed["out_of_stock"]
+          and missing() == ["unc_flour"], f"got {msg}, {listed}")
+
+    # However the agent sends the purchase: without the mark, a list would bring
+    # it back as one portion, gone after one dish.
+    for bought in (["unc_flour"], {"unc_flour": 5}, {"unc_flour": {"count": 1}}, {"unc_flour": None}):
+        run_out()
+        msg = update_fridge_inventory({"action": "add", "ingredients": bought})
+        check(f"bought again as {bought}, it is back and still not counted",
+              fridge()["unc_flour"] is None and "unc_flour (0 -> not counted)" in msg, f"got {msg}")
+        # The agent that sent a number has to know why it was not used: told only
+        # "not counted", it set the number right after, in every E2E run.
+        sent_a_number = bought != {"unc_flour": None}
+        check("  and the reply says why, if a number was sent",
+              ("Still not counted, as before running out: unc_flour. Don't set a number unless"
+               in msg) == sent_a_number, f"got {msg}")
+    msg = update_fridge_inventory({"action": "add", "ingredients": {"unc_flour": 2}})
+    check("buying more of it while there is some changes nothing, and says why",
+          fridge()["unc_flour"] is None and "No changes" in msg
+          and "Don't set a number unless the user asks" in msg, f"got {msg}")
+
+    run_out()
+    update_fridge_inventory({"action": "add", "ingredients": {
+        "unc_flour": {"count": 1, "expires_on": "2099-03-01"}}})
+    entry = _repos_mod.fridge_repo.load_entries()["unc_flour"]
+    check("with the date sent along", entry == {"count": None, "expires_on": "2099-03-01"},
+          f"got {entry}")
+
+    run_out()
+    update_fridge_inventory({"action": "add", "ingredients": {"unc_flour": 0}})
+    check("adding none of it does not bring it back", fridge()["unc_flour"] == 0)
+    update_fridge_inventory({"action": "add", "ingredients": ["unc_flour"]})
+    check("nor does it lose the mark", fridge()["unc_flour"] is None)
+
+    update_fridge_inventory({"action": "set", "ingredients": {"unc_flour": 2}})
+    register_cooked_meal({"dish_name": "Unc Croquettes"})
+    check("giving it a number starts counting it", fridge()["unc_flour"] == 1, f"got {fridge()}")
+    run_out()
+    update_fridge_inventory({"action": "add", "ingredients": ["unc_flour"]})
+    check("also when it is bought again", fridge()["unc_flour"] == 1, f"got {fridge()}")
+
+    # The cook above took a counted portion of flour. Nobody counts it any more,
+    # so there is no portion to put back.
+    update_fridge_inventory({"action": "set", "ingredients": {"unc_flour": None, "unc_ham": 99}})
+    reply = parse(delete_history_entry({"dish_name": "Unc Croquettes", "restore_fridge": True}))
+    check("the undo of a cook leaves it alone, and says why",
+          "no longer counted" in reply and fridge()["unc_flour"] is None, f"got {reply!r}")
+
+    run_out()
+    update_fridge_inventory({"action": "remove", "ingredients": ["unc_flour"]})
+    update_fridge_inventory({"action": "add", "ingredients": ["unc_flour"]})
+    check("removing it forgets that it was not counted", fridge()["unc_flour"] == 1,
+          f"got {fridge()}")
+
+
+def test_merge_ingredient_alias_uncounted():
+    print("\n-- merge_ingredient_alias: not counted wins, also once it has run out --")
+    fridge = _repos_mod.fridge_repo.load
+
+    def merge(ran_out_first, other):
+        """Merge 'mu_flour' into 'mu_white flour', one of them not counted and out."""
+        _clear_aliases()
+        update_fridge_inventory({"action": "remove", "ingredients": ["mu_flour", "mu_white flour"]})
+        out, rest = ("mu_flour", "mu_white flour") if ran_out_first else ("mu_white flour", "mu_flour")
+        update_fridge_inventory({"action": "set", "ingredients": {out: None}})
+        update_fridge_inventory({"action": "set", "ingredients": {out: 0}})
+        if other is not None:
+            update_fridge_inventory({"action": "set", "ingredients": {rest: other}})
+        return parse(merge_ingredient_alias({"from_name": "mu_flour", "to_name": "mu_white flour"}))
+
+    for ran_out_first in (True, False):
+        res = merge(ran_out_first, 3)
+        check("some of it under the other name: in stock and not counted",
+              res["resulting_count"] is None and fridge()["mu_white flour"] is None, f"got {res}")
+        res = merge(ran_out_first, 0)
+        check("none under either name: still out", res["resulting_count"] == 0, f"got {res}")
+        update_fridge_inventory({"action": "add", "ingredients": ["mu_flour"]})
+        check("and not counted once it is bought again", fridge()["mu_white flour"] is None,
+              f"got {fridge()}")
+
+    res = merge(True, None)
+    update_fridge_inventory({"action": "add", "ingredients": ["mu_white flour"]})
+    check("a plain rename keeps that too",
+          res["resulting_count"] == 0 and fridge()["mu_white flour"] is None, f"got {res}")
+    _clear_aliases()
 
 
 def test_merge_alias_clamps_out_of_band_count():
@@ -2742,6 +2854,9 @@ def test_search_finds_tools_in_the_skills_words():
     check("every fridge tool says inventory",
           all("inventory" in text[n] for n in fridge),
           f"without it: {[n for n in fridge if 'inventory' not in text[n]]}")
+    # skill.md says "staple" too, and clear_fridge's description has the word.
+    check("a search for staples offers more than the tool that empties the fridge",
+          "staple" in skill and "staple" in text["list_fridge"], f"got {text['list_fridge']}")
 
 
 # Hermes lists every file under these folders, next to the skill file, as the
@@ -2902,6 +3017,8 @@ def main():
         run(test_update_fridge_add_clamps_to_max)
         run(test_update_fridge_reports_new_entries_as_new)
         run(test_update_fridge_expiry_on_staple)
+        run(test_uncounted_food_lasts_until_it_runs_out)
+        run(test_merge_ingredient_alias_uncounted)
         run(test_merge_alias_clamps_out_of_band_count)
         run(test_init_session_rejects_bad_pre_select)
         run(test_history_unreadable_degrades_and_reports)

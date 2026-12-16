@@ -287,7 +287,7 @@ def normalize_ingredient_entries(ingredients) -> dict:
     """Accept the fridge's full input grammar -> ``{name: spec}``.
 
     Handles ``["a", "b"]`` (one portion each), ``{"a": 3, "salt": None}``
-    (counts, ``None`` = pantry staple), and the object form
+    (counts, ``None`` = not counted), and the object form
     ``{"milk": {"count": 2, "expires_on": "2026-08-01"}}``.
 
     Each returned spec always has ``"count"``. It has ``"expires_on"`` only

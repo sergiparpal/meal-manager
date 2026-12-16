@@ -724,6 +724,68 @@ def test_fridge_mutations_preserve_expiry():
         _shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_fridge_remembers_uncounted_food():
+    print("\n-- JsonFridgeRepository: food that is not counted, once it runs out --")
+    import shutil as _shutil
+    import tempfile
+    from pathlib import Path as _Path
+    recount = importlib.import_module(".src.repositories.json_fridge",
+                                      _PLUGIN_DIR.name).recount
+    in_stock = {"count": None, "expires_on": None}
+    ran_out = recount(in_stock, 0)
+    check("running out leaves a mark",
+          ran_out == {"count": 0, "expires_on": None, "uncounted": True}, f"got {ran_out}")
+    check("which stays for as long as it is out", recount(ran_out, 0) == ran_out)
+    check("null needs no mark", recount(ran_out, None) == in_stock)
+    check("a number starts counting it",
+          recount(ran_out, 2) == {"count": 2, "expires_on": None}, f"got {recount(ran_out, 2)}")
+    check("food that was counted gets no mark, and keeps its date",
+          recount({"count": 1, "expires_on": "2026-12-01"}, 0)
+          == {"count": 0, "expires_on": "2026-12-01"})
+
+    tmp = _Path(tempfile.mkdtemp(prefix="mm_uncounted_"))
+    try:
+        path = tmp / "fridge.json"
+        repo = _repos_mod.JsonFridgeRepository(path)
+        repo.save_entries({"flour": ran_out, "salt": in_stock,
+                           "onion": {"count": 0, "expires_on": None}})
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        check("only the marked entry is written as an object",
+              raw == {"flour": {"count": 0, "uncounted": True}, "salt": None, "onion": 0},
+              f"got {raw}")
+        check("and it loads back", repo.load_entries()["flour"] == ran_out,
+              f"got {repo.load_entries()}")
+        check("the count-only views see food that ran out, like any other",
+              repo.load() == {"flour": 0, "salt": None, "onion": 0}
+              and repo.load_set() == {"salt"}, f"got {repo.load()}")
+
+        check("no cook takes any of it",
+              repo.consumable(["flour", "salt"]) == [] and repo.consume(["flour", "salt"]) == {})
+        check("and taking a cook back puts none of it back",
+              repo.restore(["flour", "salt"], max_count=99) == {}
+              and repo.load_entries()["flour"] == ran_out, f"got {repo.load_entries()}")
+
+        repo.save({"flour": 0, "salt": 0, "onion": 3})
+        check("a count-only save keeps the mark, and leaves one when salt runs out",
+              repo.load_entries() == {"flour": ran_out, "salt": ran_out,
+                                      "onion": {"count": 3, "expires_on": None}},
+              f"got {repo.load_entries()}")
+
+        # Only a hand edit writes these. A number means counted, and null says
+        # "not counted" on its own.
+        path.write_text(json.dumps({
+            "a": {"count": 2, "uncounted": True},
+            "b": {"count": None, "uncounted": True},
+            "c": {"count": 0, "uncounted": "yes"},
+        }), encoding="utf-8")
+        loaded = repo.load_entries()
+        check("a mark that says nothing is ignored, and the food stays",
+              loaded == {"a": {"count": 2, "expires_on": None}, "b": in_stock,
+                         "c": {"count": 0, "expires_on": None}}, f"got {loaded}")
+    finally:
+        _shutil.rmtree(tmp, ignore_errors=True)
+
+
 def test_normalize_ingredient_entries():
     print("\n-- normalize_ingredient_entries --")
     entries = _handlers_common.normalize_ingredient_entries
@@ -2509,6 +2571,7 @@ def _run_all():
     run(test_expiry_status)
     run(test_fridge_entries_grammar)
     run(test_fridge_mutations_preserve_expiry)
+    run(test_fridge_remembers_uncounted_food)
     run(test_normalize_ingredient_entries)
 
     run(test_alias_repository)
