@@ -1626,6 +1626,11 @@ def test_fridge_date_goes_with_the_food():
         "ro_milk": {"count": 2, "expires_on": later}}})
     check("bought again with a date, it has that one",
           entry("ro_milk") == {"count": 2, "expires_on": later}, f"got {entry('ro_milk')}")
+    update_fridge_inventory({"action": "set", "ingredients": {
+        "ro_milk": {"count": 1, "expires_on": past}}})
+    update_fridge_inventory({"action": "add", "ingredients": ["ro_milk"]})
+    check("bought with one portion left, the date of that one stays",
+          entry("ro_milk") == {"count": 2, "expires_on": past}, f"got {entry('ro_milk')}")
 
     run_out()
     update_fridge_inventory({"action": "add", "ingredients": {"ro_milk": 0}})
@@ -1783,7 +1788,7 @@ def test_merge_ingredient_alias_date_of_what_ran_out():
     # Of two dates the earlier wins, and that was usually the one of the food
     # that had run out: the milk in the fridge showed as expired.
     ran_out = (0, past)
-    for label, in_stock in (("a good date", (2, later)), ("no date", (2, None)),
+    for label, in_stock in (("a good date", (1, later)), ("no date", (2, None)),
                             ("a good date, not counted", (None, later))):
         for which, got in (("retired", merge(ran_out, in_stock)),
                            ("kept", merge(in_stock, ran_out))):
