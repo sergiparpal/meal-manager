@@ -5,6 +5,7 @@ tuples to the caller. No I/O, no locking — those concerns live in the store
 and the public API layer.
 """
 
+from collections.abc import Callable
 from typing import cast
 
 from ..dish import Dish
@@ -220,6 +221,29 @@ def clear_all(session: DIISession) -> bool:
         session.pending_recalculation = True
     _touch(session)
     return had_selection
+
+
+def follow_merges(session: DIISession, resolve: Callable[[str], str]) -> None:
+    """Replace the names that an alias merge retired after the session noted them.
+
+    ``merge_ingredient_alias`` rewrites the catalog and the fridge, not the
+    sessions that are open. Left alone, a session saved the retired name again
+    on finalizing, and until then the ingredient could not be removed from it:
+    the tools resolve the name the user types, and looked for the kept one.
+
+    *resolve* maps a name to its canonical spelling. Where the session had both
+    names, essential wins, as in the merge itself. Suggestions included:
+    accepting one must not make an ingredient selected as essential optional.
+    """
+    essential = dict.fromkeys(map(resolve, session.essential_ingredients))
+    optional = dict.fromkeys(map(resolve, session.optional_ingredients))
+    session.essential_ingredients = list(essential)
+    session.optional_ingredients = [name for name in optional if name not in essential]
+    for item in (session.current_suggestion, *session.hidden_queue):
+        if item is not None:
+            item["ingredient"] = resolve(item["ingredient"])
+            if item["ingredient"] in essential:
+                item["is_essential"] = True
 
 
 def mark_finalized(session: DIISession) -> None:

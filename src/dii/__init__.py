@@ -10,7 +10,7 @@ import logging
 from contextlib import contextmanager
 from pathlib import Path
 
-from ..repositories import dish_repo, fridge_repo
+from ..repositories import alias_repo, dish_repo, fridge_repo
 from . import engine
 from .finalizer import commit as _commit
 from .presenter import to_response as _to_response
@@ -82,10 +82,15 @@ def _locked(session_id: str, *, active_only: bool = False):
     possibly a disk read), and ``session_lock`` only ever mints a refcounted
     dict entry that deletes itself when its last holder leaves. Validating the
     id *format* up front is the part worth keeping, and it is a regex.
+
+    The session also catches up here with the alias merges made since the last
+    call, so every tool sees, shows and looks up the names in use now.
     """
     require = _require_active_session if active_only else _require_session
     with _store.session_lock(validate_session_id(session_id)):
-        yield require(session_id)
+        session = require(session_id)
+        engine.follow_merges(session, alias_repo.resolve)
+        yield session
 
 
 # ---------------------------------------------------------------------------
@@ -195,13 +200,17 @@ def finalize_session(
             session.essential_ingredients or session.optional_ingredients
         )
 
-        committed_fridge, committed_dish, fridge_items_added = _commit(
-            session,
-            commit_to_fridge=commit_to_fridge,
-            commit_to_dish=commit_to_dish,
-            dish_repo=dish_repo,
-            fridge_repo=fridge_repo,
-        )
+        # One window from looking the names up to saving them, so that no merge
+        # can land in between. The commit takes this same reentrant lock again.
+        with alias_repo.lock:
+            engine.follow_merges(session, alias_repo.resolve)
+            committed_fridge, committed_dish, fridge_items_added = _commit(
+                session,
+                commit_to_fridge=commit_to_fridge,
+                commit_to_dish=commit_to_dish,
+                dish_repo=dish_repo,
+                fridge_repo=fridge_repo,
+            )
 
         engine.mark_finalized(session)
 

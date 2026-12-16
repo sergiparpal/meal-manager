@@ -556,8 +556,8 @@ def test_fridge_consumable_and_restore():
               sorted(repo.consume(names)) == ["eggs", "milk"])
 
         restored = repo.restore(["eggs", "milk"], max_count=99)
-        check("restore reports the counts before", restored == {"eggs": 1, "milk": 0},
-              f"got {restored}")
+        check("restore reports the counts before and after",
+              restored == {"eggs": (1, 2), "milk": (0, 1)}, f"got {restored}")
         check("and puts one portion back of each",
               repo.load() == {"eggs": 2, "salt": None, "onion": 0, "milk": 1},
               f"got {repo.load()}")
@@ -566,12 +566,22 @@ def test_fridge_consumable_and_restore():
 
         restored = repo.restore(["gone", "salt"], max_count=99)
         check("a name no longer in the fridge comes back with one portion; a staple is left alone",
-              restored == {"gone": None} and repo.load()["gone"] == 1
+              restored == {"gone": (None, 1)} and repo.load()["gone"] == 1
               and repo.load()["salt"] is None, f"got {restored}, {repo.load()}")
 
-        repo.save({"full": 99})
+        # Two names of one cook that were merged since arrive as one, twice.
+        restored = repo.restore(["eggs", "new", "eggs", "new"], max_count=99)
+        check("a name given twice gets two portions, reported as one change",
+              restored == {"eggs": (2, 4), "new": (None, 2)}
+              and repo.load()["eggs"] == 4 and repo.load()["new"] == 2,
+              f"got {restored}, {repo.load()}")
+
+        repo.save({"full": 99, "nearly": 98})
         check("a count at the maximum stays there",
               repo.restore(["full"], max_count=99) == {} and repo.load()["full"] == 99)
+        check("and a second portion does not go past it",
+              repo.restore(["nearly", "nearly"], max_count=99) == {"nearly": (98, 99)}
+              and repo.load()["nearly"] == 99, f"got {repo.load()}")
         check("restoring nothing is a no-op", repo.restore([], max_count=99) == {})
     finally:
         _shutil.rmtree(tmp, ignore_errors=True)

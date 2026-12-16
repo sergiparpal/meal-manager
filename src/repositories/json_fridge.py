@@ -314,28 +314,30 @@ class JsonFridgeRepository:
     def restore(self, names: list[str], *, max_count: int) -> dict:
         """Put back one portion of each name: the undo of :meth:`consume`.
 
-        Returns ``{name: previous_count}`` for the entries changed, where
-        ``None`` marks a name that was no longer in the fridge and comes back
-        with one portion. Food that is not counted is left alone, also once it
-        has run out, and a count already at *max_count* stays there. Expiry dates
-        on file are kept.
+        A name that comes twice gets two: the cook took one under each of two
+        names that were merged afterwards. Returns ``{name: (before, after)}``
+        for the entries changed, where a *before* of ``None`` marks a name that
+        was no longer in the fridge and comes back with what is put back. Food
+        that is not counted is left alone, also once it has run out, and a count
+        already at *max_count* stays there. Expiry dates on file are kept.
         """
         if not names:
             return {}
         with self.lock:
             entries = self.load_entries()
-            previous: dict = {}
+            changed: dict = {}
             for name in names:
                 entry = entries.get(name)
                 if entry is None:
                     entries[name] = {"count": 1, "expires_on": None}
-                    previous[name] = None
+                    changed[name] = (None, 1)
                     continue
                 count = entry["count"]
                 if is_uncounted(entry) or count >= max_count:
                     continue
-                previous[name] = count
+                before = changed[name][0] if name in changed else count
+                changed[name] = (before, count + 1)
                 entry["count"] = count + 1
-            if previous:
+            if changed:
                 self.save_entries(entries)
-            return previous
+            return changed

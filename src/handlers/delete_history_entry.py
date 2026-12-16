@@ -4,7 +4,7 @@ import logging
 from datetime import date
 
 from .. import data_lock
-from ..repositories import fridge_repo, history_repo
+from ..repositories import alias_repo, fridge_repo, history_repo
 from ._common import (
     MAX_PORTION_COUNT,
     normalize_dish_name,
@@ -58,13 +58,10 @@ SCHEMA = {
 
 
 def _describe_restored(restored: dict) -> str:
-    parts = []
-    for ing, before in sorted(restored.items()):
-        if before is None:
-            parts.append(f"{ing} (not in the fridge -> 1)")
-        else:
-            parts.append(f"{ing} ({before} -> {before + 1})")
-    return ", ".join(parts)
+    return ", ".join(
+        f"{ing} ({'not in the fridge' if before is None else before} -> {after})"
+        for ing, (before, after) in sorted(restored.items())
+    )
 
 
 # How many days with a cook a "no cook that day" reply names, latest first.
@@ -119,8 +116,12 @@ def HANDLER(args: dict, **kwargs):
 
         restored: dict = {}
         if restore and event.consumed:
+            # A name on record may have been merged into another since the cook.
+            # Put back under the retired one, the portion would be out of reach:
+            # every tool reads that name as the one the merge kept.
+            names = [alias_repo.resolve(name) for name in event.consumed]
             try:
-                restored = fridge_repo.restore(event.consumed, max_count=MAX_PORTION_COUNT)
+                restored = fridge_repo.restore(names, max_count=MAX_PORTION_COUNT)
             except Exception:
                 # A take-back whose fridge half failed did not happen: the cook
                 # must keep counting, as before.

@@ -1735,6 +1735,80 @@ def test_merge_ingredient_alias_unlocks_a_dish():
           any(s["dish"] == "alias unlock" for s in after), f"got {after}")
 
 
+def test_undo_follows_a_merge():
+    print("\n-- delete_history_entry(restore_fridge): a name merged since the cook --")
+
+    def fridge():
+        return {name: count for name, count in _repos_mod.fridge_repo.load().items()
+                if name.startswith("um_")}
+
+    def undo(dish):
+        return parse(delete_history_entry({"dish_name": dish, "restore_fridge": True}))
+
+    # The cook notes the names it took a portion of, and a merge leaves the
+    # history alone. The undo put the portion back under the retired name, where
+    # no tool could touch it: they all read that name as the one that was kept.
+    _clear_aliases()
+    add_dish({"dish_name": "Um Porridge", "ingredients": ["um_leche"]})
+    update_fridge_inventory({"action": "set", "ingredients": {"um_leche": 3}})
+    register_cooked_meal({"dish_name": "Um Porridge"})
+    register_cooked_meal({"dish_name": "Um Porridge"})
+    merge_ingredient_alias({"from_name": "um_leche", "to_name": "um_milk"})
+    reply = undo("Um Porridge")
+    check("the portion goes back under the name the merge kept",
+          fridge() == {"um_milk": 2}, f"got {fridge()}")
+    check("and the reply says that name",
+          "um_milk (1 -> 2)" in reply and "um_leche" not in reply, f"got {reply!r}")
+    merge_ingredient_alias({"from_name": "um_milk", "to_name": "um_whole milk"})
+    reply = undo("Um Porridge")
+    check("also when that one was merged into another later",
+          fridge() == {"um_whole milk": 3}, f"got {reply!r}, {fridge()}")
+    taken = [e.consumed for e in _repos_mod.history_repo.load_events()
+             if e.dish_name == "um porridge"]
+    check("the history still says what each cook took",
+          taken == [["um_leche"], ["um_leche"]], f"got {taken}")
+    delete_dish({"dish_name": "Um Porridge"})
+    update_fridge_inventory({"action": "remove", "ingredients": ["um_whole milk"]})
+
+    # Most cooks use several ingredients. The reply lists them all, in the order
+    # of the names they have now.
+    add_dish({"dish_name": "Um Stew", "ingredients": ["um_apio", "um_beans"]})
+    update_fridge_inventory({"action": "set", "ingredients": {"um_apio": 2, "um_beans": 3}})
+    register_cooked_meal({"dish_name": "Um Stew"})
+    merge_ingredient_alias({"from_name": "um_apio", "to_name": "um_celery"})
+    reply = undo("Um Stew")
+    check("the reply lists every ingredient put back",
+          "fridge: um_beans (2 -> 3), um_celery (1 -> 2)." in reply
+          and fridge() == {"um_beans": 3, "um_celery": 2}, f"got {reply!r}, {fridge()}")
+    delete_dish({"dish_name": "Um Stew"})
+    update_fridge_inventory({"action": "remove", "ingredients": ["um_beans", "um_celery"]})
+
+    # A dish with both names takes a portion under each, and both are owed to
+    # the one that is left. The reply has to give the count the fridge ends with.
+    for dish, meanwhile, count, said in (
+        ("Um Sauce", None, 4, "um_cream (2 -> 4)"),
+        ("Um Soup", {"action": "remove", "ingredients": ["um_cream"]},
+         2, "um_cream (not in the fridge -> 2)"),
+        ("Um Pie", {"action": "set", "ingredients": {"um_cream": 98}},
+         99, "um_cream (98 -> 99)"),
+        ("Um Flan", {"action": "set", "ingredients": {"um_cream": None}},
+         None, "Nothing was put back"),
+    ):
+        _clear_aliases()
+        update_fridge_inventory({"action": "set", "ingredients": {"um_nata": 2, "um_cream": 2}})
+        add_dish({"dish_name": dish, "ingredients": ["um_nata", "um_cream"]})
+        register_cooked_meal({"dish_name": dish})
+        merge_ingredient_alias({"from_name": "um_nata", "to_name": "um_cream"})
+        if meanwhile is not None:
+            update_fridge_inventory(meanwhile)
+        reply = undo(dish)
+        check(f"undoing a cook that used both names: {said}",
+              fridge() == {"um_cream": count} and said in reply, f"got {reply!r}, {fridge()}")
+        delete_dish({"dish_name": dish})
+    update_fridge_inventory({"action": "remove", "ingredients": ["um_cream"]})
+    _clear_aliases()
+
+
 def test_merge_ingredient_alias_errors():
     print("\n-- merge_ingredient_alias (errors) --")
     _clear_aliases()
@@ -2166,6 +2240,114 @@ def test_dii_remove_resolves_aliases():
           "al_rm_new" not in removed["essential_ingredients"], f"got {removed}")
     check("removal is not reported as a no-op",
           removed.get("no_change") is not True, f"got {removed}")
+
+
+def test_dii_session_follows_a_merge():
+    print("\n-- DII: a name merged while the session is open --")
+    import threading
+
+    def fridge():
+        return {name: count for name, count in _repos_mod.fridge_repo.load().items()
+                if name.startswith("sm_")}
+
+    def start(dish, is_essential, selected):
+        """Open a session with the first *selected* of its three ingredients chosen."""
+        _clear_aliases()
+        update_fridge_inventory({"action": "remove", "ingredients": list(fridge())})
+        return parse(init_ingredient_session({
+            "dish_name": dish,
+            "ingredients": ["sm_oats", "sm_leche", "sm_honey"],
+            "is_essential": is_essential,
+            "pre_select_top_n": selected,
+        }))["session_id"]
+
+    def merge():
+        merge_ingredient_alias({"from_name": "sm_leche", "to_name": "sm_milk"})
+
+    def saved(dish):
+        """The recipe as saved, which is deleted: (essentials, optionals)."""
+        recipe = parse(get_dish_recipe({"dish_name": dish}))
+        delete_dish({"dish_name": dish})
+        return recipe["essential"], recipe["optional"]
+
+    # A merge rewrites the catalog and the fridge, not a session that is open.
+    # Finalizing saved the retired name again: in a recipe that did not match
+    # the fridge, and in the fridge, where no tool could remove it.
+    sid = start("Sm Porridge", [True, True, False], 2)
+    update_fridge_inventory({"action": "set", "ingredients": {"sm_milk": 3}})
+    merge()
+    res = parse(finalize_ingredient_session({"session_id": sid}))
+    recipe = saved("Sm Porridge")
+    check("the recipe is saved with the name the merge kept",
+          recipe == (["sm_milk", "sm_oats"], []), f"got {recipe}")
+    check("the fridge gets nothing under the retired one",
+          fridge() == {"sm_oats": 1, "sm_milk": 3} and res["fridge_items_added"] == 1,
+          f"got {fridge()}, {res}")
+    check("and the reply lists what was saved",
+          res["essential_ingredients"] == ["sm_oats", "sm_milk"], f"got {res}")
+
+    for leche, milk in ((True, False), (False, True)):
+        sid = start("Sm Both", [True, leche, False], 2)
+        dii_add_manual({"session_id": sid, "ingredient": "sm_milk", "is_essential": milk})
+        merge()
+        res = parse(finalize_ingredient_session({"session_id": sid}))
+        recipe = saved("Sm Both")
+        check(f"both names selected, only the {'retired' if leche else 'kept'} one essential:"
+              " it is saved once, as essential",
+              recipe == (["sm_milk", "sm_oats"], []) and fridge() == {"sm_oats": 1, "sm_milk": 1},
+              f"got {recipe}, {fridge()}")
+        check("and listed once",
+              res["essential_ingredients"] == ["sm_oats", "sm_milk"]
+              and res["optional_ingredients"] == [], f"got {res}")
+
+    # The tool resolves the name the user types before looking it up, so while
+    # the session kept the old one, neither name could take the ingredient out.
+    for typed in ("sm_leche", "sm_milk"):
+        sid = start("Sm Remove", [True, True, False], 2)
+        merge()
+        res = parse(dii_remove_ingredient({"session_id": sid, "ingredient": typed}))
+        check(f"it can be removed as {typed!r}",
+              res["essential_ingredients"] == ["sm_oats"] and "no_change" not in res, f"got {res}")
+
+    for where, selected, look in (("on offer", 1, dii_get_state),
+                                  ("next in the queue", 0, dii_skip_suggested)):
+        sid = start("Sm Suggested", [True, True, False], selected)
+        merge()
+        res = parse(look({"session_id": sid}))
+        check(f"a suggestion {where} takes the name the merge kept",
+              res["current_suggestion"]["ingredient"] == "sm_milk", f"got {res}")
+
+    sid = start("Sm Suggested", [True, False, False], 1)
+    dii_add_manual({"session_id": sid, "ingredient": "sm_milk"})
+    merge()
+    res = parse(dii_add_suggested({"session_id": sid}))
+    check("accepting an optional one already selected as essential leaves it essential",
+          res["essential_ingredients"] == ["sm_oats", "sm_milk"]
+          and res["optional_ingredients"] == [], f"got {res}")
+
+    # Finalizing looks the names up and saves them in one window, so a merge
+    # that arrives in between waits, and then rewrites what was saved.
+    sid = start("Sm Race", [True, True, False], 2)
+    commit = _dii_mod._commit
+    late_merge = threading.Thread(target=merge)
+
+    def commit_as_a_merge_arrives(*args, **kwargs):
+        late_merge.start()
+        late_merge.join(timeout=0.2)  # enough to finish, if nothing held it back
+        return commit(*args, **kwargs)
+
+    _dii_mod._commit = commit_as_a_merge_arrives
+    try:
+        finalize_ingredient_session({"session_id": sid})
+    finally:
+        _dii_mod._commit = commit
+    late_merge.join()
+    recipe = saved("Sm Race")
+    check("a merge that arrives while finalizing does not leave the retired name behind",
+          recipe == (["sm_milk", "sm_oats"], []) and fridge() == {"sm_oats": 1, "sm_milk": 1},
+          f"got {recipe}, {fridge()}")
+    update_fridge_inventory({"action": "remove", "ingredients": list(fridge())})
+    _clear_aliases()
 
 
 def test_dii_corrupt_session_backup_is_swept():
@@ -3000,6 +3182,7 @@ def main():
         run(test_merge_ingredient_alias_essential_wins)
         run(test_merge_ingredient_alias_boundary_resolution)
         run(test_merge_ingredient_alias_unlocks_a_dish)
+        run(test_undo_follows_a_merge)
         run(test_merge_ingredient_alias_errors)
 
         # A stored ingredient in another form. Self-contained: they use their
@@ -3013,6 +3196,7 @@ def main():
         # Regression tests for the code-review findings.
         run(test_dii_init_resolves_aliases)
         run(test_dii_remove_resolves_aliases)
+        run(test_dii_session_follows_a_merge)
         run(test_dii_corrupt_session_backup_is_swept)
         run(test_update_fridge_add_clamps_to_max)
         run(test_update_fridge_reports_new_entries_as_new)
