@@ -1570,6 +1570,89 @@ def test_fridge_expiry_validation():
           f"got {_repos_mod.fridge_repo.load()}")
 
 
+def test_fridge_date_goes_with_the_food():
+    print("\n-- update_fridge_inventory / list_fridge (the date of food that ran out) --")
+    from datetime import date as _date
+    from datetime import timedelta as _timedelta
+    past = (_date.today() - _timedelta(days=6)).isoformat()
+    soon = (_date.today() + _timedelta(days=2)).isoformat()
+    later = (_date.today() + _timedelta(days=60)).isoformat()
+
+    def entry(name):
+        return _repos_mod.fridge_repo.load_entries()[name]
+
+    def reported(name):
+        """The parts of list_fridge that say something about the food's date."""
+        listed = parse(list_fridge({}))
+        return [key for key in ("expiry", "expiring_soon", "expired") if name in listed[key]]
+
+    # The entry outlives the food: a count of 0 is kept, and its date with it.
+    # So milk that was drunk went on showing as expired.
+    add_dish({"dish_name": "Ro Porridge", "ingredients": ["ro_milk"]})
+    for day, in_stock in ((past, ["expiry", "expired"]),
+                          (soon, ["expiry", "expiring_soon"]),
+                          (later, ["expiry"])):
+        update_fridge_inventory({"action": "set", "ingredients": {
+            "ro_milk": {"count": 1, "expires_on": day}}})
+        check(f"with some left, its date is reported ({day})",
+              reported("ro_milk") == in_stock, f"got {reported('ro_milk')}")
+        register_cooked_meal({"dish_name": "Ro Porridge"})
+        check("once a cook takes the last portion, it is only out of stock",
+              "ro_milk" in parse(list_fridge({}))["out_of_stock"] and reported("ro_milk") == [],
+              f"got {reported('ro_milk')}")
+        # That portion is the same food, so the undo needs the date on file.
+        parse(delete_history_entry({"dish_name": "Ro Porridge", "restore_fridge": True}))
+        check("taking that cook back puts the portion back with its date",
+              entry("ro_milk") == {"count": 1, "expires_on": day}
+              and reported("ro_milk") == in_stock, f"got {entry('ro_milk')}")
+
+    def run_out():
+        """No milk left, and the date of what ran out still on file."""
+        update_fridge_inventory({"action": "remove", "ingredients": ["ro_milk"]})
+        update_fridge_inventory({"action": "set", "ingredients": {
+            "ro_milk": {"count": 0, "expires_on": past}}})
+
+    # New milk is not the milk that ran out. It kept the old date, and showed as
+    # expired the day it was bought.
+    for bought, count in ((["ro_milk"], 1), ({"ro_milk": 2}, 2),
+                          ({"ro_milk": {"count": 3}}, 3), ({"ro_milk": None}, None)):
+        run_out()
+        update_fridge_inventory({"action": "add", "ingredients": bought})
+        check(f"bought again as {bought}, it starts with no date",
+              entry("ro_milk") == {"count": count, "expires_on": None}
+              and reported("ro_milk") == [], f"got {entry('ro_milk')}")
+    run_out()
+    update_fridge_inventory({"action": "add", "ingredients": {
+        "ro_milk": {"count": 2, "expires_on": later}}})
+    check("bought again with a date, it has that one",
+          entry("ro_milk") == {"count": 2, "expires_on": later}, f"got {entry('ro_milk')}")
+
+    run_out()
+    update_fridge_inventory({"action": "add", "ingredients": {"ro_milk": 0}})
+    check("adding none of it forgets nothing",
+          entry("ro_milk") == {"count": 0, "expires_on": past}, f"got {entry('ro_milk')}")
+    update_fridge_inventory({"action": "set", "ingredients": {"ro_milk": 1}})
+    check("a correction is about the same food, so the date stays",
+          entry("ro_milk") == {"count": 1, "expires_on": past}, f"got {entry('ro_milk')}")
+
+    # Food that is not counted runs out only when the user says so.
+    update_fridge_inventory({"action": "set", "ingredients": {
+        "ro_flour": {"count": None, "expires_on": past}}})
+    update_fridge_inventory({"action": "add", "ingredients": ["ro_flour"]})
+    check("buying more flour while there is some keeps the date",
+          entry("ro_flour") == {"count": None, "expires_on": past}
+          and reported("ro_flour") == ["expiry", "expired"], f"got {entry('ro_flour')}")
+    update_fridge_inventory({"action": "set", "ingredients": {"ro_flour": 0}})
+    check("once it runs out, its date is not reported either",
+          reported("ro_flour") == [], f"got {reported('ro_flour')}")
+    update_fridge_inventory({"action": "add", "ingredients": ["ro_flour"]})
+    check("and the next packet is not counted and starts with no date",
+          entry("ro_flour") == {"count": None, "expires_on": None}, f"got {entry('ro_flour')}")
+
+    delete_dish({"dish_name": "Ro Porridge"})
+    update_fridge_inventory({"action": "remove", "ingredients": ["ro_milk", "ro_flour"]})
+
+
 def _clear_aliases():
     """Drop the alias map so a test starts from an un-aliased boundary."""
     path = _TMP_DATA_DIR / "aliases.json"
@@ -1674,6 +1757,49 @@ def test_merge_ingredient_alias_keeps_expiry():
           _repos_mod.fridge_repo.load_entries().get("al_z2", {}).get("expires_on")
           == "2026-10-05",
           f"got {_repos_mod.fridge_repo.load_entries().get('al_z2')}")
+
+
+def test_merge_ingredient_alias_date_of_what_ran_out():
+    print("\n-- merge_ingredient_alias (a name that ran out brings no date) --")
+    from datetime import date as _date
+    from datetime import timedelta as _timedelta
+    past = (_date.today() - _timedelta(days=6)).isoformat()
+    later = (_date.today() + _timedelta(days=60)).isoformat()
+
+    def merge(leche, milk):
+        """Merge 'rom_leche' into 'rom_milk', each given as (count, date) or None.
+
+        Returns the date in the reply and the one on file.
+        """
+        _clear_aliases()
+        update_fridge_inventory({"action": "remove", "ingredients": ["rom_leche", "rom_milk"]})
+        update_fridge_inventory({"action": "set", "ingredients": {
+            name: {"count": food[0], "expires_on": food[1]}
+            for name, food in (("rom_leche", leche), ("rom_milk", milk)) if food is not None}})
+        res = parse(merge_ingredient_alias({"from_name": "rom_leche", "to_name": "rom_milk"}))
+        on_file = _repos_mod.fridge_repo.load_entries()["rom_milk"]
+        return res["resulting_expiry"], on_file["expires_on"]
+
+    # Of two dates the earlier wins, and that was usually the one of the food
+    # that had run out: the milk in the fridge showed as expired.
+    ran_out = (0, past)
+    for label, in_stock in (("a good date", (2, later)), ("no date", (2, None)),
+                            ("a good date, not counted", (None, later))):
+        for which, got in (("retired", merge(ran_out, in_stock)),
+                           ("kept", merge(in_stock, ran_out))):
+            check(f"the {which} name ran out: the food in stock stays with {label}",
+                  got == (in_stock[1], in_stock[1]), f"got {got}")
+
+    # None under either name: nothing to report, but taking back a cook can
+    # still put a portion back, so the date stays on file.
+    for label, got in (("both names ran out", merge(ran_out, (0, later))),
+                       ("the retired name ran out, alone", merge(ran_out, None)),
+                       ("the kept name ran out, alone", merge(None, ran_out))):
+        check(f"{label}: no date in the reply, and the earlier one stays on file",
+              got == (None, past), f"got {got}")
+
+    update_fridge_inventory({"action": "remove", "ingredients": ["rom_milk"]})
+    _clear_aliases()
 
 
 def test_merge_ingredient_alias_essential_wins():
@@ -2986,6 +3112,7 @@ def main():
         # Ingredient expiry. Self-contained: uses its own exp_* keys.
         run(test_fridge_expiry_end_to_end)
         run(test_fridge_expiry_validation)
+        run(test_fridge_date_goes_with_the_food)
         run(test_damaged_files_are_reported_and_kept)
         run(test_damaged_history_is_reported_and_kept)
         run(test_undo_puts_back_what_the_cook_used)
@@ -2997,6 +3124,7 @@ def main():
         run(test_merge_ingredient_alias_catalog_only)
         run(test_merge_ingredient_alias_fridge_counts)
         run(test_merge_ingredient_alias_keeps_expiry)
+        run(test_merge_ingredient_alias_date_of_what_ran_out)
         run(test_merge_ingredient_alias_essential_wins)
         run(test_merge_ingredient_alias_boundary_resolution)
         run(test_merge_ingredient_alias_unlocks_a_dish)

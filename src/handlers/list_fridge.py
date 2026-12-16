@@ -4,7 +4,7 @@ from datetime import date
 
 from .. import unreadable_json
 from ..repositories import fridge_repo
-from ..repositories.json_fridge import EXPIRING_SOON_DAYS, expiry_status
+from ..repositories.json_fridge import EXPIRING_SOON_DAYS, expiry_status, is_available
 from ._common import tool_handler
 
 NAME = "list_fridge"
@@ -26,10 +26,10 @@ SCHEMA = {
         "says it has run out. A number is roughly how many dishes' worth is "
         "on hand. 'out_of_stock' lists ingredients the user is known to have "
         "run out of, which is more informative than never having had them. "
-        "Ingredients with a recorded expiry also appear in 'expiry' with their "
-        "date and status, and are collected into 'expiring_soon' (within "
-        f"{EXPIRING_SOON_DAYS} days) and 'expired'. Expired items are still "
-        "listed as in stock — the date is the user's estimate, not ground "
+        "Ingredients in stock with a recorded expiry also appear in 'expiry' "
+        "with their date and status, and are collected into 'expiring_soon' "
+        f"(within {EXPIRING_SOON_DAYS} days) and 'expired'. Expired items are "
+        "still listed as in stock — the date is the user's estimate, not ground "
         "truth, so say that their date has passed, not just the date, and let "
         "the user decide. Use when the user asks "
         "what they have in the fridge or what needs using up. If the saved "
@@ -51,6 +51,10 @@ def HANDLER(args: dict, **kwargs):
     expiring_soon = []
     expired = []
     for name, entry in sorted(entries.items()):
+        if not is_available(entry["count"]):
+            # None left, so there is nothing to go off. The date stays on file
+            # because taking back a cook can put that same food back.
+            continue
         status = expiry_status(entry["expires_on"], today)
         if status is None:
             continue

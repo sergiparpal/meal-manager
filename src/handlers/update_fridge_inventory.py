@@ -1,7 +1,7 @@
 """Tool: update_fridge_inventory — add, remove, or set fridge portion counts."""
 
 from ..repositories import dish_repo, fridge_repo
-from ..repositories.json_fridge import is_uncounted, recount
+from ..repositories.json_fridge import is_available, is_uncounted, recount
 from ._common import (
     MAX_FRIDGE_UPDATE,
     MAX_PORTION_COUNT,
@@ -47,8 +47,9 @@ SCHEMA = {
                 "send. To record an expiry date, map the name to an object "
                 "instead: "
                 '{\"milk\": {\"count\": 2, \"expires_on\": \"2026-08-01\"}}. '
-                "Omitting expires_on leaves any stored date alone; passing null "
-                "clears it."
+                "Omitting expires_on leaves any stored date alone, except when "
+                "adding food that had run out: its old date is forgotten. "
+                "Passing null clears the date."
             ),
             "oneOf": [
                 {"type": "array", "items": {"type": "string"}},
@@ -164,6 +165,11 @@ def HANDLER(args: dict, **kwargs):
             entry = recount(existing, new_count)
             if has_expiry:
                 entry["expires_on"] = spec["expires_on"]
+            elif action == "add" and before == 0 and is_available(new_count):
+                # Except when buying food that had run out: the date was for what
+                # ran out, and it showed the new food as expired. 'set' corrects
+                # the count of the same food, so there it stays.
+                entry["expires_on"] = None
             entries[ing] = entry
             if is_dated:
                 # A local flag, not a membership test against the accumulating

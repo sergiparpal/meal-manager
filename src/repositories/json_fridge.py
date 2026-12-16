@@ -274,7 +274,9 @@ class JsonFridgeRepository:
 
         Returns ``{name: previous_count}`` for the entries actually changed, so
         the caller can report what moved. Food that is not counted and
-        already-zero entries are not changed and are not reported.
+        already-zero entries are not changed and are not reported. An entry
+        that reaches 0 keeps its expiry date, although that food is gone:
+        :meth:`restore` puts the same portion back, and needs it.
 
         The whole decrement lands in one locked load-modify-save, so there is
         no half-applied state for a caller to compensate for — which is why
