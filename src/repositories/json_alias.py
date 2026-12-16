@@ -7,6 +7,9 @@ while the one-shot merge in ``merge_ingredient_alias`` rewrites the data that
 already exists. Deliberately not a read-time projection over the catalog and
 fridge: rewriting once is cheaper than resolving forever, and it leaves the
 stored data honest about what the user has.
+
+The merge does not reach names noted to be written later: what a cook took from
+the fridge, and an open DII session. Whoever writes those resolves them first.
 """
 
 import json

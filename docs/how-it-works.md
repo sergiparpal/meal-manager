@@ -247,7 +247,7 @@ meal-manager/
 - The one-date-per-dish view the suggestion engine consumes is a *projection*: the latest `cooked_on` per dish, with retracted events excluded. Because it takes a maximum, an older event can never displace a newer one.
 - `backfilled` marks a cook recorded after the fact. Backdated cooks still consume from the fridge but skip the learning update, since the decision they replay never happened.
 - `retracted_at` marks an entry the user took back. The row survives and stays visible through `list_cooking_history`; it just stops counting. Only a rolled-back cook — one whose fridge consumption failed — is hard-deleted, because it never happened at all.
-- `consumed` lists the fridge items the cook took a portion of. Taking the cook back with `restore_fridge` puts exactly those back. Cooks recorded before this field existed have none, and nothing is put back for them. An older version of the plugin cannot read a history that has it.
+- `consumed` lists the fridge items the cook took a portion of. Taking the cook back with `restore_fridge` puts exactly those back. The names stay as they were that day: if one has been merged into another since, its portion goes back under the name that was kept. Cooks recorded before this field existed have none, and nothing is put back for them. An older version of the plugin cannot read a history that has it.
 
 > **Format change.** `history.json` was previously a flat `{"dish name": "2026-04-02"}` object. Existing files are migrated in memory on load (one event per entry, with ids derived deterministically so re-migrating never duplicates a row) and rewritten in the new shape on the next write.
 
@@ -257,7 +257,7 @@ meal-manager/
 {"tomatoes": "tomato", "roma tomato": "tomato"}
 ```
 
-- A flat `alias → canonical` map, consulted at the tool boundary so input spelled the old way lands on the canonical name. No alias ever points at another alias, so resolution is a single hop.
+- A flat `alias → canonical` map, consulted at the tool boundary so input spelled the old way lands on the canonical name. It is consulted again for names noted before a merge and written after it: what a cook took from the fridge, when that cook is taken back, and the ingredients of a DII session that was open. No alias ever points at another alias, so resolution is a single hop.
 
 **`data/tuning.json`** — Online-learner state for the availability/recency blend (created lazily on the first learning event):
 
