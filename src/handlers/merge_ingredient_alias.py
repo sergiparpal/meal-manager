@@ -38,7 +38,7 @@ SCHEMA = {
 }
 
 
-def _merge_expiry(from_expiry, to_expiry):
+def _merge_expiry(entries: list[dict]):
     """Earliest known date wins; an absent date means unknown, not "never".
 
     Merging through the count-only view dropped the retired name's date
@@ -47,8 +47,17 @@ def _merge_expiry(from_expiry, to_expiry):
     Canonical ISO dates sort chronologically, so ``min`` is the earliest — the
     conservative choice, since the merged entry should warn on whichever batch
     goes off first.
+
+    A name that had run out brings no date when there is some under the other
+    one: its date was for food that is gone, and being the earlier it showed
+    the food in stock as expired. With none under either name the date stays,
+    because taking back a cook can still put a portion back.
     """
-    known = [value for value in (from_expiry, to_expiry) if value is not None]
+    in_stock = [entry for entry in entries if is_available(entry["count"])]
+    known = [
+        entry["expires_on"] for entry in in_stock or entries
+        if entry["expires_on"] is not None
+    ]
     return min(known) if known else None
 
 
@@ -108,10 +117,7 @@ def HANDLER(args: dict, **kwargs):
                 # Clamp once, on the way out, so that a single hand-edited
                 # out-of-band count does not survive the merge either.
                 resulting_count = min(sum(counts), MAX_PORTION_COUNT)
-            resulting_expiry = _merge_expiry(
-                from_entry["expires_on"],
-                to_entry["expires_on"] if to_entry is not None else None,
-            )
+            resulting_expiry = _merge_expiry(merged_entries)
             entries[to_name] = make_entry(
                 resulting_count, resulting_expiry, uncounted=uncounted
             )
@@ -133,5 +139,6 @@ def HANDLER(args: dict, **kwargs):
         "dishes_updated": sorted(set(dishes_updated)),
         "fridge_merged": fridge_merged,
         "resulting_count": resulting_count,
-        "resulting_expiry": resulting_expiry,
+        # As in list_fridge: with none left, there is no date to report.
+        "resulting_expiry": None if resulting_count == 0 else resulting_expiry,
     }
