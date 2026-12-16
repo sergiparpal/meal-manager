@@ -1770,6 +1770,19 @@ def test_undo_follows_a_merge():
     delete_dish({"dish_name": "Um Porridge"})
     update_fridge_inventory({"action": "remove", "ingredients": ["um_whole milk"]})
 
+    # Most cooks use several ingredients. The reply lists them all, in the order
+    # of the names they have now.
+    add_dish({"dish_name": "Um Stew", "ingredients": ["um_apio", "um_beans"]})
+    update_fridge_inventory({"action": "set", "ingredients": {"um_apio": 2, "um_beans": 3}})
+    register_cooked_meal({"dish_name": "Um Stew"})
+    merge_ingredient_alias({"from_name": "um_apio", "to_name": "um_celery"})
+    reply = undo("Um Stew")
+    check("the reply lists every ingredient put back",
+          "fridge: um_beans (2 -> 3), um_celery (1 -> 2)." in reply
+          and fridge() == {"um_beans": 3, "um_celery": 2}, f"got {reply!r}, {fridge()}")
+    delete_dish({"dish_name": "Um Stew"})
+    update_fridge_inventory({"action": "remove", "ingredients": ["um_beans", "um_celery"]})
+
     # A dish with both names takes a portion under each, and both are owed to
     # the one that is left. The reply has to give the count the fridge ends with.
     for dish, meanwhile, count, said in (
