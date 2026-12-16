@@ -40,14 +40,16 @@ class DishRepository(Protocol):
 class FridgeRepository(Protocol):
     """Persistence boundary for the fridge inventory.
 
-    Inventory is ``{name: count}`` where ``None`` means "pantry staple,
-    unlimited" and ``0`` means "known to be out of stock". ``load_set`` returns
-    only the usable names, which is what the scoring layer consumes.
+    Inventory is ``{name: count}`` where ``None`` means "not counted: in stock
+    until the user says it ran out" and ``0`` means "known to be out of stock".
+    ``load_set`` returns only the usable names, which is what the scoring layer
+    consumes.
 
     An entry may also carry an expiry date. ``load``/``save`` keep the
     count-only view unchanged for the callers that only care about portions;
     ``load_entries``/``save_entries`` are the richer pair that sees
-    ``{"count": …, "expires_on": …}``.
+    ``{"count": …, "expires_on": …}``, plus ``"uncounted": True`` on food that is
+    not counted and has run out.
     """
 
     path: Path

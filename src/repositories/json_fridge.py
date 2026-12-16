@@ -10,7 +10,11 @@ from .. import atomic_write_json, data_lock
 
 logger = logging.getLogger(__name__)
 
-STAPLE = None  # sentinel count meaning "pantry staple, never runs out"
+# Sentinel count: not counted. There is some, no cook uses it up, and it stays in
+# stock until the user says it has run out. For food that goes a little at a time:
+# pantry staples (salt, oil), and packets such as flour, of which nobody can say
+# how many portions they hold.
+UNCOUNTED = None
 
 # How many days ahead counts as "use this soon".
 EXPIRING_SOON_DAYS = 3
@@ -19,15 +23,46 @@ _MISSING = object()
 
 
 def is_available(count) -> bool:
-    """True when an ingredient can be used: staples always, others when > 0."""
-    return count is STAPLE or count > 0
+    """True when an ingredient can be used: not counted, or a count above 0."""
+    return count is UNCOUNTED or count > 0
 
 
 def consume_one(count):
-    """Decrement one portion. Staples are untouched; counts never go negative."""
-    if count is STAPLE:
-        return STAPLE
+    """Decrement one portion. What is not counted stays; counts never go negative."""
+    if count is UNCOUNTED:
+        return UNCOUNTED
     return max(0, count - 1)
+
+
+def make_entry(count, expires_on, *, uncounted: bool = False) -> dict:
+    """A fridge entry, marked when food that is not counted has run out.
+
+    The mark only means something next to a 0, so this is the one place that
+    decides whether it is there: ``UNCOUNTED`` says the same on its own, and any
+    other number means the user wants the food counted.
+    """
+    entry = {"count": count, "expires_on": expires_on}
+    if uncounted and count == 0:
+        entry["uncounted"] = True
+    return entry
+
+
+def is_uncounted(entry: dict | None) -> bool:
+    """True for food that is not counted, whether there is some or it ran out."""
+    if entry is None:
+        return False
+    return entry["count"] is UNCOUNTED or entry.get("uncounted", False)
+
+
+def recount(entry: dict | None, count) -> dict:
+    """*entry* with another count and the date it had; ``None`` starts a new one.
+
+    Food that is not counted and runs out stays marked, so buying it again
+    brings back "not counted". Otherwise it would come back as one portion, and
+    the first dish would use up a whole packet of flour.
+    """
+    expires_on = None if entry is None else entry["expires_on"]
+    return make_entry(count, expires_on, uncounted=is_uncounted(entry))
 
 
 def expiry_status(expires_on, today: date | None = None):
@@ -56,7 +91,7 @@ def expiry_status(expires_on, today: date | None = None):
 def _parse_count(raw_count, *, name: str, source: str):
     """Coerce a stored count, or ``_MISSING`` when it is unusable."""
     if raw_count is None:
-        return STAPLE
+        return UNCOUNTED
     if isinstance(raw_count, bool):
         return _MISSING  # JSON true/false is not a count
     if isinstance(raw_count, (int, float)):
@@ -76,14 +111,15 @@ def _parse_count(raw_count, *, name: str, source: str):
 class JsonFridgeRepository:
     """Stores the fridge inventory as a JSON object of ``{name: value}``.
 
-    A value is either a bare count (``null`` = pantry staple, ``0`` = known out
-    of stock, ``n`` = roughly ``n`` dishes' worth) or an object carrying an
-    expiry alongside it::
+    A value is either a bare count (``null`` = not counted, ``0`` = known out of
+    stock, ``n`` = roughly ``n`` dishes' worth) or an object carrying an expiry
+    alongside it, or the mark of food that is not counted and has run out::
 
-        {"milk": {"count": 2, "expires_on": "2026-08-01"}, "salt": null, "onion": 3}
+        {"milk": {"count": 2, "expires_on": "2026-08-01"}, "salt": null, "onion": 3,
+         "flour": {"count": 0, "uncounted": true}}
 
-    The object form is purely additive: entries without an expiry are still
-    written as bare scalars, so an existing file round-trips with no diff.
+    The object form is purely additive: entries with neither are still written
+    as bare scalars, so an existing file round-trips with no diff.
     """
 
     def __init__(self, path: Path) -> None:
@@ -92,7 +128,7 @@ class JsonFridgeRepository:
         self.lock = data_lock
 
     def load(self) -> dict:
-        """Load the inventory as ``{name: count}``; ``None`` means staple.
+        """Load the inventory as ``{name: count}``; ``None`` means not counted.
 
         Expiry is stripped here — this is the shape the scoring path and every
         existing caller consume, and it has not changed. Use
@@ -102,6 +138,9 @@ class JsonFridgeRepository:
 
     def load_entries(self) -> dict:
         """Load the inventory as ``{name: {"count": …, "expires_on": … | None}}``.
+
+        Food that is not counted and has run out also carries ``"uncounted":
+        True`` (see :func:`make_entry`).
 
         Accepts the legacy flat-list shape and migrates it in memory (each name
         becomes one portion). The current shape is written back on the next
@@ -148,14 +187,16 @@ class JsonFridgeRepository:
             if isinstance(raw_value, dict):
                 raw_count = raw_value.get("count", 1)
                 expires_on = self._parse_expiry(raw_value.get("expires_on"), name)
+                uncounted = raw_value.get("uncounted") is True
             else:
                 raw_count = raw_value
                 expires_on = None
+                uncounted = False
 
             count = _parse_count(raw_count, name=name, source=self.path.name)
             if count is _MISSING:
                 continue
-            result[name] = {"count": count, "expires_on": expires_on}
+            result[name] = make_entry(count, expires_on, uncounted=uncounted)
         return result
 
     def _parse_expiry(self, raw, name: str):
@@ -177,18 +218,17 @@ class JsonFridgeRepository:
     def save_entries(self, entries: dict) -> None:
         """Write ``{name: {"count": …, "expires_on": …}}`` in the compact form.
 
-        An entry with no expiry is written as a bare scalar rather than
-        ``{"count": n, "expires_on": null}``, so adding this feature does not
-        rewrite every row of an existing file.
+        An entry with no expiry and no mark is written as a bare scalar rather
+        than ``{"count": n, "expires_on": null}``, so neither feature rewrites
+        every row of an existing file.
         """
         data = {}
         for name, entry in entries.items():
-            expires_on = entry.get("expires_on")
             count = entry.get("count")
-            if expires_on is None:
-                data[name] = count
-            else:
-                data[name] = {"count": count, "expires_on": expires_on}
+            extra = {
+                key: entry[key] for key in ("expires_on", "uncounted") if entry.get(key)
+            }
+            data[name] = {"count": count, **extra} if extra else count
         atomic_write_json(self.path, data)
 
     def load_set(self) -> set[str]:
@@ -196,11 +236,12 @@ class JsonFridgeRepository:
         return {name for name, count in self.load().items() if is_available(count)}
 
     def save(self, ingredients: dict) -> None:
-        """Persist ``{name: count}``, keeping any expiry already on file.
+        """Persist ``{name: count}``, keeping what else is already on file.
 
         The count-only view is what most callers deal in, and writing it back
-        verbatim would silently erase every ``expires_on``. Names absent from
-        *ingredients* are removed; names present keep their stored date.
+        verbatim would silently erase every ``expires_on``, and the mark of food
+        that is not counted. Names absent from *ingredients* are removed; names
+        present keep both.
 
         The read and the write are one load-modify-save window, so they belong
         inside the lock. It is reentrant, so a caller that already holds it is
@@ -209,10 +250,7 @@ class JsonFridgeRepository:
         with self.lock:
             known = self.load_entries()
             self.save_entries({
-                name: {
-                    "count": count,
-                    "expires_on": known.get(name, {}).get("expires_on"),
-                }
+                name: recount(known.get(name), count)
                 for name, count in ingredients.items()
             })
 
@@ -235,8 +273,8 @@ class JsonFridgeRepository:
         """Consume one portion of each name present and available.
 
         Returns ``{name: previous_count}`` for the entries actually changed, so
-        the caller can report what moved. Staples and already-zero entries are
-        not changed and are not reported.
+        the caller can report what moved. Food that is not counted and
+        already-zero entries are not changed and are not reported.
 
         The whole decrement lands in one locked load-modify-save, so there is
         no half-applied state for a caller to compensate for — which is why
@@ -278,8 +316,9 @@ class JsonFridgeRepository:
 
         Returns ``{name: previous_count}`` for the entries changed, where
         ``None`` marks a name that was no longer in the fridge and comes back
-        with one portion. Staples are left alone, and a count already at
-        *max_count* stays there. Expiry dates on file are kept.
+        with one portion. Food that is not counted is left alone, also once it
+        has run out, and a count already at *max_count* stays there. Expiry dates
+        on file are kept.
         """
         if not names:
             return {}
@@ -293,7 +332,7 @@ class JsonFridgeRepository:
                     previous[name] = None
                     continue
                 count = entry["count"]
-                if count is STAPLE or count >= max_count:
+                if is_uncounted(entry) or count >= max_count:
                     continue
                 previous[name] = count
                 entry["count"] = count + 1

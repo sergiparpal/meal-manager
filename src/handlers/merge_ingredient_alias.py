@@ -2,6 +2,7 @@
 
 from .. import data_lock
 from ..repositories import alias_repo, dish_repo, fridge_repo
+from ..repositories.json_fridge import is_available, is_uncounted, make_entry
 from ._common import (
     MAX_PORTION_COUNT,
     normalize_ingredient_name,
@@ -19,8 +20,8 @@ SCHEMA = {
         "the user says two entries are the same ('tomates and tomate are the "
         "same thing'), or when you notice near-duplicate spellings in the "
         "fridge or catalog. Where a recipe lists both, essential wins over "
-        "optional; where the fridge holds both, portion counts are added and a "
-        "pantry staple wins over any count."
+        "optional; where the fridge holds both, portion counts are added, "
+        "unless either is not counted: then the merged one isn't either."
     ),
     "type": "object",
     "properties": {
@@ -96,27 +97,24 @@ def HANDLER(args: dict, **kwargs):
         if from_name in entries:
             from_entry = entries.pop(from_name)
             to_entry = entries.get(to_name)
-            from_count = from_entry["count"]
-            if to_entry is not None:
-                to_count = to_entry["count"]
-                if from_count is None or to_count is None:
-                    resulting_count = None  # a staple never runs out
-                else:
-                    resulting_count = from_count + to_count
+            merged_entries = [e for e in (from_entry, to_entry) if e is not None]
+            counts = [entry["count"] for entry in merged_entries]
+            # Not counted wins over a count, also when it had run out under that
+            # name: there is some under the other one.
+            uncounted = any(is_uncounted(entry) for entry in merged_entries)
+            if uncounted and any(is_available(count) for count in counts):
+                resulting_count = None
             else:
-                resulting_count = from_count
-            # Clamp once, on the way out. Doing it only in the summing branch
-            # let a single hand-edited out-of-band count survive the merge.
-            if resulting_count is not None:
-                resulting_count = min(resulting_count, MAX_PORTION_COUNT)
+                # Clamp once, on the way out, so that a single hand-edited
+                # out-of-band count does not survive the merge either.
+                resulting_count = min(sum(counts), MAX_PORTION_COUNT)
             resulting_expiry = _merge_expiry(
                 from_entry["expires_on"],
                 to_entry["expires_on"] if to_entry is not None else None,
             )
-            entries[to_name] = {
-                "count": resulting_count,
-                "expires_on": resulting_expiry,
-            }
+            entries[to_name] = make_entry(
+                resulting_count, resulting_expiry, uncounted=uncounted
+            )
             fridge_repo.save_entries(entries)
             fridge_merged = True
         elif to_name in entries:

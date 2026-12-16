@@ -157,7 +157,7 @@ def HANDLER(args: dict, **kwargs):
         )
     if not restored:
         return message + (
-            " Nothing was put back: what that cook used is now a pantry staple"
-            " or already at the maximum count."
+            " Nothing was put back: what that cook used is no longer counted, or"
+            " already at the maximum count."
         )
     return message + f" Put back in the fridge: {_describe_restored(restored)}."

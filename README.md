@@ -65,7 +65,7 @@ Here is a first evening, from a fresh install to dinner. You only type the lines
 >
 > **You:** A dozen eggs, spaghetti, bacon, potatoes, some parmesan and rice. Olive oil and salt I always have.
 >
-> **Agent:** Got it. I've counted the eggs as about three meals' worth and the rest as one each. Olive oil and salt are staples, so they never run out. Tonight you can make:
+> **Agent:** Got it. I've counted the eggs as about three meals' worth and the rest as one each. I won't count the olive oil or the salt, so tell me when you run out. Tonight you can make:
 >
 > 1. **Spaghetti carbonara** — the top pick, since you even have the parmesan
 > 2. **Potato omelette**
@@ -167,6 +167,7 @@ Example phrases and what the agent will do behind the scenes:
 
 - *"I'm heading to the grocery store, what should I buy?"* — lists the ingredients that unlock new dishes, the ones that get you to a meal with the fewest purchases first.
 - *"I bought onions, peppers, and chicken."* — updates the fridge and proposes new meal ideas with what you have now.
+- *"I bought a packet of flour."* — doesn't count it, since every recipe takes a different amount: it stays in stock until you say you've run out.
 - *"We ran out of milk."* — marks it out of stock in the fridge inventory.
 - *"Can I make lasagne tonight?"* — reports exactly what that dish is still missing.
 
@@ -247,7 +248,9 @@ If the file with your recipes, your fridge or your cooking history gets damaged,
 <details>
 <summary><b>Do I have to weigh food or count exact amounts?</b></summary>
 
-No. The fridge keeps rough portions: about one meal's worth of an ingredient is one portion, and each meal you log uses one portion of each of its essential ingredients. Things you always have, like salt or olive oil, are staples and never run out. When a count drifts from what's really there, just say so: *"there's rice for two more meals"*, *"we're out of milk"*.
+No. The fridge keeps rough portions: about one meal's worth of an ingredient is one portion, and each meal you log uses one portion of each of its essential ingredients. When a count drifts from what's really there, just say so: *"there's rice for two more meals"*, *"we're out of milk"*.
+
+Food you use a little at a time isn't counted at all: salt, oil and spices, but also a packet of flour or sugar, because every recipe takes a different amount and nobody knows how many it will cover. It stays in stock until you say *"we've run out of flour"*, and the next packet you buy isn't counted either. For anything else you'd rather not count, say so: *"don't count the rice"*.
 
 </details>
 
