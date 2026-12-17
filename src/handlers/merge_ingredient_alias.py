@@ -21,7 +21,9 @@ SCHEMA = {
         "same thing'), or when you notice near-duplicate spellings in the "
         "fridge or catalog. Where a recipe lists both, essential wins over "
         "optional; where the fridge holds both, portion counts are added, "
-        "unless either is not counted: then the merged one isn't either."
+        "unless either is not counted: then the merged one isn't either. If a "
+        "name merged before still shows up in the fridge or a recipe, merge it "
+        "again: what is left under it moves to the canonical name."
     ),
     "type": "object",
     "properties": {
@@ -70,11 +72,6 @@ def HANDLER(args: dict, **kwargs):
     from_name = normalize_ingredient_name(require_arg(args, "from_name"))
     to_name = normalize_ingredient_name(require_arg(args, "to_name"))
 
-    if from_name == to_name:
-        raise ValueError(
-            f"'{from_name}' is already the canonical name — nothing to merge."
-        )
-
     dishes_updated = []
     fridge_merged = False
     resulting_count = None
@@ -86,27 +83,40 @@ def HANDLER(args: dict, **kwargs):
     # before the fridge caught up, was observable as half-merged data.
     with data_lock:
         dishes = dish_repo.load()
+        # The entries view, not the count-only one: the merge has to decide what
+        # happens to both expiry dates rather than discard them by omission.
+        entries = fridge_repo.load_entries()
+
+        # `from_name`, and whatever is still stored under a name merged before
+        # into either of the two. An older version or a hand edit can leave one
+        # there, and only a merge can move it: the other tools read it as the
+        # name that was kept.
+        merged_before = {
+            alias for alias, kept in alias_repo.load().items()
+            if kept in (from_name, to_name)
+        }
+        stored = set(entries).union(*(dish.ingredients for dish in dishes))
+        names = sorted(({from_name} | (merged_before & stored)) - {to_name})
+        if not names:
+            raise ValueError(
+                f"'{to_name}' is already the canonical name — nothing to merge."
+            )
+
         for dish in dishes:
-            if from_name not in dish.ingredients:
+            flags = [dish.ingredients.pop(name) for name in names if name in dish.ingredients]
+            if not flags:
                 continue
-            merged = dish.ingredients.pop(from_name)
-            if to_name in dish.ingredients:
-                # Essential wins. Demoting an essential to optional would let
-                # can_cook_with approve a dish the user cannot actually make.
-                dish.ingredients[to_name] = dish.ingredients[to_name] or merged
-            else:
-                dish.ingredients[to_name] = merged
+            # Essential wins. Demoting an essential to optional would let
+            # can_cook_with approve a dish the user cannot actually make.
+            dish.ingredients[to_name] = dish.ingredients.get(to_name, False) or any(flags)
             dishes_updated.append(dish.name)
         if dishes_updated:
             dish_repo.save(dishes)
 
-        # The entries view, not the count-only one: the merge has to decide what
-        # happens to both expiry dates rather than discard them by omission.
-        entries = fridge_repo.load_entries()
-        if from_name in entries:
-            from_entry = entries.pop(from_name)
-            to_entry = entries.get(to_name)
-            merged_entries = [e for e in (from_entry, to_entry) if e is not None]
+        merged_entries = [entries.pop(name) for name in names if name in entries]
+        if merged_entries:
+            if to_name in entries:
+                merged_entries.append(entries[to_name])
             counts = [entry["count"] for entry in merged_entries]
             # Not counted wins over a count, also when it had run out under that
             # name: there is some under the other one.
@@ -127,14 +137,14 @@ def HANDLER(args: dict, **kwargs):
             resulting_count = entries[to_name]["count"]
             resulting_expiry = entries[to_name]["expires_on"]
 
-        # Recorded last on purpose. If a step above fails, the alias is absent
-        # and the whole operation is safely repeatable; recording it first would
-        # canonicalize `from_name` away and turn the retry into a no-op that
-        # silently leaves half-merged data behind.
-        alias_repo.add(from_name, to_name)
+        # Recorded last on purpose. If a step above fails, the alias is absent,
+        # so every tool still reads `from_name` as itself, and the whole
+        # operation is safely repeatable. Merging again, it is already there.
+        if from_name != to_name:
+            alias_repo.add(from_name, to_name)
 
     return {
-        "from": from_name,
+        "from": ", ".join(names),
         "to": to_name,
         "dishes_updated": sorted(set(dishes_updated)),
         "fridge_merged": fridge_merged,
