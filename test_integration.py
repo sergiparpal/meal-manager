@@ -1940,6 +1940,114 @@ def test_undo_follows_a_merge():
     _clear_aliases()
 
 
+def _leave_merged_name(aliases, fridge=None):
+    """Record *aliases* without merging anything, and write *fridge* as it comes.
+
+    No tool brings a merged name back any more, so a test that needs one still in
+    the data leaves it there the way an older version, or a hand edit, did.
+    *fridge* maps each name to its (count, date).
+    """
+    _repos_mod.alias_repo.save(aliases)
+    entries = _repos_mod.fridge_repo.load_entries()
+    for name, (count, expires_on) in (fridge or {}).items():
+        entries[name] = {"count": count, "expires_on": expires_on}
+    _repos_mod.fridge_repo.save_entries(entries)
+
+
+def test_merging_again_cleans_up_the_fridge():
+    print("\n-- merge_ingredient_alias (a merged name still in the fridge) --")
+    past, later = "2026-08-01", "2099-03-01"
+    names = ["ag_tomatoes", "ag_tomato", "ag_roma tomato"]
+
+    def merge(retired, kept, from_name="ag_tomatoes", to_name="ag_tomato"):
+        """Merge with 'ag_tomatoes' merged into 'ag_tomato' before, and still there.
+
+        *retired* and *kept* say what the fridge has under each of the two, as
+        (count, date) or None. Returns the reply, and the fridge it leaves.
+        """
+        _sn_cleanup(fridge=names)
+        _leave_merged_name({"ag_tomatoes": "ag_tomato"}, {
+            name: food for name, food in (("ag_tomatoes", retired), ("ag_tomato", kept))
+            if food is not None})
+        res = parse(merge_ingredient_alias({"from_name": from_name, "to_name": to_name}))
+        entries = _repos_mod.fridge_repo.load_entries()
+        return res, {name: (entries[name]["count"], entries[name]["expires_on"])
+                     for name in names if name in entries}
+
+    # Every tool reads a merged name as the kept one, so nothing could touch what
+    # was left under it, and merging it again found nothing to merge.
+    for label, retired, kept, (count, day) in (
+        ("on its own, it takes the kept name", (1, None), None, (1, None)),
+        ("the portions add up", (1, None), (2, None), (3, None)),
+        ("up to the most the fridge stores", (60, None), (60, None), (99, None)),
+        ("not counted wins over a number", (None, None), (2, None), (None, None)),
+        ("the earlier of two dates wins", (1, past), (1, later), (2, past)),
+        ("but not the one of food that ran out", (0, past), (2, later), (2, later)),
+    ):
+        res, fridge = merge(retired, kept)
+        check(f"merging it again: {label}",
+              fridge == {"ag_tomato": (count, day)} and res == {
+                  "from": "ag_tomatoes", "to": "ag_tomato", "dishes_updated": [],
+                  "fridge_merged": True, "resulting_count": count, "resulting_expiry": day},
+              f"got {res}, {fridge}")
+    res = parse(merge_ingredient_alias({"from_name": "ag_tomatoes", "to_name": "ag_tomato"}))
+    check("once nothing is left under it, there is nothing to merge",
+          res == {"error": "'ag_tomato' is already the canonical name — nothing to merge."},
+          f"got {res}")
+
+    # The agent sees both names in the fridge, not which of them was kept.
+    res, fridge = merge((1, None), (2, None), "ag_tomato", "ag_tomatoes")
+    check("asked the other way round, the kept name stays, and the reply says which",
+          fridge == {"ag_tomato": (3, None)}
+          and (res["from"], res["to"]) == ("ag_tomatoes", "ag_tomato"), f"got {res}, {fridge}")
+    for typed in ("ag_tomatoes", "ag_tomato"):
+        res, fridge = merge((1, None), (2, None), typed, "ag_roma tomato")
+        aliases = parse(list_ingredient_aliases({}))["aliases"]
+        check(f"merging {typed!r} into a third name takes along what both have",
+              fridge == {"ag_roma tomato": (3, None)} and res["resulting_count"] == 3
+              and aliases == {"ag_tomato": "ag_roma tomato", "ag_tomatoes": "ag_roma tomato"},
+              f"got {res}, {fridge}, {aliases}")
+    res, fridge = merge((1, None), (2, None), "ag_roma tomato", "ag_tomato")
+    check("and merging a third name into the kept one cleans it up too",
+          fridge == {"ag_tomato": (3, None)}, f"got {res}, {fridge}")
+    _sn_cleanup(fridge=names)
+    _clear_aliases()
+
+
+def test_merging_again_cleans_up_a_recipe():
+    print("\n-- merge_ingredient_alias (a merged name still in a recipe) --")
+    _clear_aliases()
+    add_dish({"dish_name": "Ag Porridge",
+              "ingredients": {"ag_leche": True, "ag_milk": False, "ag_oats": True}})
+    add_dish({"dish_name": "Ag Flan", "ingredients": {"ag_eggs": True, "ag_leche": False}})
+    update_fridge_inventory({"action": "set", "ingredients": {"ag_milk": 1, "ag_oats": 1}})
+    _leave_merged_name({"ag_leche": "ag_milk"})
+
+    def missing():
+        return parse(get_missing_for_dish({"dish_name": "Ag Porridge"}))["missing_essential"]
+
+    update_fridge_inventory({"action": "add", "ingredients": ["ag_leche"]})
+    check("a recipe with the retired name misses it, whatever the user buys",
+          missing() == ["ag_leche"], f"got {missing()}")
+    res = parse(merge_ingredient_alias({"from_name": "ag_leche", "to_name": "ag_milk"}))
+    check("merging it again rewrites every recipe that has it",
+          res == {"from": "ag_leche", "to": "ag_milk",
+                  "dishes_updated": ["ag flan", "ag porridge"], "fridge_merged": False,
+                  "resulting_count": 2, "resulting_expiry": None}, f"got {res}")
+    recipes = {d.name: d.ingredients for d in _repos_mod.dish_repo.load()
+               if d.name.startswith("ag ")}
+    check("where a recipe had both names, essential wins",
+          recipes == {"ag porridge": {"ag_milk": True, "ag_oats": True},
+                      "ag flan": {"ag_eggs": True, "ag_milk": False}}, f"got {recipes}")
+    check("and the dish can be cooked with what is in the fridge",
+          missing() == [], f"got {missing()}")
+    res = parse(merge_ingredient_alias({"from_name": "ag_leche", "to_name": "ag_milk"}))
+    check("after that, there is nothing to merge", "nothing to merge" in res.get("error", ""),
+          f"got {res}")
+    _sn_cleanup(dishes=["Ag Porridge", "Ag Flan"], fridge=["ag_milk", "ag_oats"])
+    _clear_aliases()
+
+
 def test_merge_ingredient_alias_errors():
     print("\n-- merge_ingredient_alias (errors) --")
     _clear_aliases()
@@ -2170,6 +2278,84 @@ def test_add_dishes_batch_and_names_in_another_form():
               in failed.get("SN B4", ""), f"got {res}")
     finally:
         _sn_cleanup(dishes=["SN B1", "SN B3"], fridge=["sn_judias"])
+
+
+def test_a_merged_name_left_behind_does_not_block_the_kept_one():
+    print("\n-- a merged name still in the data (another form of the one that was kept) --")
+    merged = {"sn_tomatoes": "sn_tomato"}
+    dishes = ["SN Salad", "SN Soup", "SN Stew"]
+    names = ["sn_tomatoes", "sn_tomato", "sn_limones", "sn_limón", "sn_limon",
+             "sn_tomates", "sn_tomate", "sn_tomate pera"]
+
+    def stored():
+        return {name: count for name, count in _repos_mod.fridge_repo.load().items()
+                if name in names}
+
+    # The kept name was turned down for looking like the retired one. The reply
+    # said to send that one instead, which is read as the kept name, and turned
+    # down again: the ingredient could not be saved under any name.
+    try:
+        for action in ("add", "set"):
+            for typed in ("sn_tomatoes", "sn_tomato"):
+                _sn_cleanup(fridge=names)
+                _leave_merged_name(merged, {"sn_tomatoes": (1, None)})
+                res = parse(update_fridge_inventory({"action": action, "ingredients": {typed: 2}}))
+                check(f"{action} {typed!r} saves it under the kept name",
+                      stored() == {"sn_tomatoes": 1, "sn_tomato": 2}, f"got {res}, {stored()}")
+
+        def saved(dish):
+            return next((d.ingredients for d in _repos_mod.dish_repo.load() if d.name == dish), None)
+
+        _sn_cleanup(fridge=names)
+        _leave_merged_name(merged, {"sn_tomatoes": (1, None)})
+        res = parse(add_dish({"dish_name": "SN Soup", "ingredients": ["sn_tomatoes"]}))
+        check("add_dish saves the recipe with the kept name",
+              saved("sn soup") == {"sn_tomato": True}, f"got {res}")
+        delete_dish({"dish_name": "SN Soup"})
+        res = parse(add_dishes_batch({"dishes": [
+            {"name": "SN Soup", "ingredients": ["sn_tomato"]},
+            {"name": "SN Stew", "ingredients": ["sn_tomatoes"]}]}))
+        check("and so does add_dishes_batch",
+              res["failed"] == []
+              and saved("sn soup") == saved("sn stew") == {"sn_tomato": True}, f"got {res}")
+        delete_dish({"dish_name": "SN Stew"})
+        edit_dish({"dish_name": "SN Soup", "ingredients": ["sn_sal"]})
+        res = parse(edit_dish({"dish_name": "SN Soup", "ingredients": ["sn_tomato", "sn_sal"]}))
+        check("and edit_dish", saved("sn soup") == {"sn_tomato": True, "sn_sal": True},
+              f"got {res}")
+        delete_dish({"dish_name": "SN Soup"})
+
+        # The same when a recipe is what has the retired name.
+        _clear_aliases()
+        _sn_cleanup(fridge=names)
+        add_dish({"dish_name": "SN Salad", "ingredients": ["sn_tomatoes"]})
+        _leave_merged_name(merged)
+        res = parse(update_fridge_inventory({"action": "add", "ingredients": ["sn_tomato"]}))
+        check("a recipe with the retired name does not block the purchase",
+              stored() == {"sn_tomato": 1}, f"got {res}")
+        _sn_cleanup(dishes=["SN Salad"])
+
+        # Only the names merged into it: any other form of it still splits it.
+        _sn_cleanup(fridge=names)
+        _leave_merged_name({"sn_limones": "sn_limon"},
+                           {"sn_limones": (1, None), "sn_limón": (1, None)})
+        res = parse(update_fridge_inventory({"action": "add", "ingredients": ["sn_limon"]}))
+        check("a similar name that was not merged into it is still turned down",
+              "'sn_limon' looks like 'sn_limón', already in the fridge" in _sn_error(res)
+              and "sn_limon" not in stored(), f"got {res}")
+
+        _sn_cleanup(fridge=names)
+        _leave_merged_name({"sn_tomates": "sn_tomate pera"}, {"sn_tomates": (1, None)})
+        res = parse(update_fridge_inventory({"action": "add", "ingredients": ["sn_tomate"]}))
+        check("and so is one that was merged into another name",
+              "use 'sn_tomates' instead" in _sn_error(res) and stored() == {"sn_tomates": 1},
+              f"got {res}")
+        res = parse(update_fridge_inventory({"action": "add", "ingredients": ["sn_tomates"]}))
+        check("where sending the name the reply gives does save it",
+              stored() == {"sn_tomates": 1, "sn_tomate pera": 1}, f"got {res}")
+    finally:
+        _sn_cleanup(dishes=dishes, fridge=names)
+        _clear_aliases()
 
 
 def test_edit_dish_preserves_instructions():
@@ -3316,6 +3502,8 @@ def main():
         run(test_merge_ingredient_alias_boundary_resolution)
         run(test_merge_ingredient_alias_unlocks_a_dish)
         run(test_undo_follows_a_merge)
+        run(test_merging_again_cleans_up_the_fridge)
+        run(test_merging_again_cleans_up_a_recipe)
         run(test_merge_ingredient_alias_errors)
 
         # A stored ingredient in another form. Self-contained: they use their
@@ -3325,6 +3513,7 @@ def main():
         run(test_add_dish_turns_down_a_stored_name_in_another_form)
         run(test_edit_dish_and_names_in_another_form)
         run(test_add_dishes_batch_and_names_in_another_form)
+        run(test_a_merged_name_left_behind_does_not_block_the_kept_one)
 
         # Regression tests for the code-review findings.
         run(test_dii_init_resolves_aliases)

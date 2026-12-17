@@ -394,8 +394,13 @@ def similar_name_conflicts(
     *keep*, the ones ``edit_dish`` finds already in the recipe it edits. Every
     name let through counts as stored for the names after it, so one call
     cannot split an ingredient on its own either. *stored* is not modified.
+
+    A stored name that was merged into the new one is no conflict. The tools
+    read it as the new one, so a caller told to send it instead would be turned
+    down again, and could not save the ingredient under any name.
     """
     keep = set(keep)
+    aliases = alias_repo.load()
     this_call = NameIndex()
     conflicts = []
     for name in names:
@@ -404,7 +409,8 @@ def similar_name_conflicts(
         if name in keep:
             this_call.add(name, "also in this call")
             continue
-        match = stored.variant_of(name)
+        merged = {alias for alias, kept in aliases.items() if kept == name}
+        match = stored.variant_of(name, ignore=merged)
         if match is not None:
             conflicts.append((name, match, stored.where(match)))
             continue

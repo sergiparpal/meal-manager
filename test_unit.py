@@ -2482,6 +2482,12 @@ def test_similar_names_index():
     check("a recorded name is not another form of itself", index.variant_of("tomates") is None)
     check("an unrelated name finds nothing", index.variant_of("leche") is None)
 
+    index.add("tomaté", "already in the recipe 'gazpacho'")
+    check("an ignored name is passed over, and the next form found",
+          index.variant_of("tomate", ignore=["tomates"]) == "tomaté")
+    check("with every form ignored, nothing is found",
+          index.variant_of("tomate", ignore=["tomates", "tomaté"]) is None)
+
 
 def test_similar_name_conflicts():
     print("\n-- _common.similar_name_conflicts --")
@@ -2516,6 +2522,14 @@ def test_similar_name_conflicts():
     )
     check("a kept name still counts for the names after it",
           conflicts == [("patatas", "patata", "also in this call")], f"got {conflicts}")
+
+    _repos_mod.alias_repo.save({"patatas": "patata", "tomates": "tomate pera"})
+    try:
+        conflicts = _handlers_common.similar_name_conflicts(["patata", "tomate"], stored)
+    finally:
+        _repos_mod.alias_repo.path.unlink()
+    check("a stored name merged into the new one is no conflict, one merged into another is",
+          conflicts == [("tomate", "tomates", "already in the fridge")], f"got {conflicts}")
 
 
 def test_similar_names_message():

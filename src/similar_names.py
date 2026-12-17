@@ -11,6 +11,7 @@ Pure functions, no I/O: the handlers bring the names.
 """
 
 import unicodedata
+from collections.abc import Collection
 
 
 def fold(text: str) -> str:
@@ -83,10 +84,10 @@ class NameIndex:
     def where(self, name: str) -> str:
         return self._where[name]
 
-    def variant_of(self, name: str) -> str | None:
-        """A recorded name that *name* is another form of, or ``None``."""
+    def variant_of(self, name: str, *, ignore: Collection[str] = ()) -> str | None:
+        """A recorded name, not in *ignore*, that *name* is another form of, or ``None``."""
         words = _words(name)
         for stored, stored_words in self._words.items():
-            if stored != name and _same_words(words, stored_words):
+            if stored != name and stored not in ignore and _same_words(words, stored_words):
                 return stored
         return None
