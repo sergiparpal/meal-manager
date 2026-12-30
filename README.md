@@ -271,15 +271,30 @@ Tell it, as you would tell a person. It can fix a recipe, correct what's in the 
 </details>
 
 <details>
-<summary><b>Will an update erase my recipes?</b></summary>
+<summary><b>How do I get updates?</b></summary>
 
-No. Updating replaces the plugin's code and leaves its `data/` folder alone, so your recipes, fridge and cooking history stay as they are. To update:
+With Hermes v1.0.4 or later, they arrive on their own. While its gateway is running, Hermes looks for plugin updates once a day, installs them and says so in your next chat. An update that needs your OK, such as one that adds a tool, waits until you run the command below.
+
+To update yourself, on any version of Hermes:
 
 ```bash
 hermes plugins update meal_manager
 ```
 
-For another profile, put `-p <profile>` after `hermes`, as when installing.
+To turn automatic updates off, for all your plugins:
+
+```bash
+hermes plugins auto-update off
+```
+
+Both commands act on the active profile. For another one, put `-p <profile>` after `hermes`, as when installing.
+
+</details>
+
+<details>
+<summary><b>Will an update erase my recipes?</b></summary>
+
+No. Updating replaces the plugin's code and leaves its `data/` folder alone, so your recipes, fridge and cooking history stay as they are.
 
 </details>
 

@@ -3332,13 +3332,15 @@ def test_catalog_lines_read_on_their_own():
 
 def test_search_finds_tools_in_the_skills_words():
     print("\n-- tool_search finds each tool by the skill's name for it --")
-    # Hermes's tool_search offers only the tools that carry the query's rarest
-    # word (tools/tool_search_catalog.py, _gate_token), and indexes each tool's
-    # name and whole description. So a search in the skill's words comes back
-    # empty, or with other tools, when no description has that word: in an E2E
-    # run, gpt-6-luna searched "list_fridge fridge inventory", got only
-    # update_fridge_inventory and clear_fridge, and told the user the tool that
-    # shows the fridge was not available.
+    # Hermes's tool_search matches a query against each tool's name and whole
+    # description (tools/tool_search_catalog.py). So a search in the skill's
+    # words can come back empty, or with other tools, when a description lacks
+    # them: in an E2E run, gpt-6-luna searched "list_fridge fridge inventory",
+    # got only update_fridge_inventory and clear_fridge, and told the user the
+    # tool that shows the fridge was not available. Up to Hermes v1.0.4 only
+    # the tools with the query's rarest word were offered. Since v1.0.5 the
+    # tools that cover more of the query come first, and "fridge inventory"
+    # still leaves out a list_fridge that does not say inventory (v1.1.2).
     skill = (_PLUGIN_DIR / "skill.md").read_text(encoding="utf-8")
     check("skill.md names the step-by-step flow DII and the fridge an inventory",
           "Dynamic Ingredient Interface (DII)" in skill and "fridge inventory" in skill)
