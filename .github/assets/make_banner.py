@@ -1,113 +1,110 @@
 """Draw the README banner and the repository's social preview, next to this script.
 
 The banner is banner-light.svg and banner-dark.svg, and GitHub shows the README
-the one that matches the reader's theme. The social preview is
-social-preview-light.png and social-preview-dark.png, the card shown where a
-link to the repository is shared. GitHub takes a single image for it, uploaded
-by hand under Settings, General, Social preview. Both come from the same words
-and palettes; only the layout differs.
+the one that matches the reader's theme: the kitchen by day, or the same kitchen at
+three in the morning. This script sets the words; banner_scene.py draws the kitchens,
+around the head of the Hermes Agent girl in nous-girl.svg, whose license goes into
+each banner too.
 
-The text is drawn as outlines, shaped with HarfBuzz (kerning included) from
-Inter's glyphs, so the banner looks the same everywhere: an SVG shown through
-<img> cannot load a web font, and the system fonts it would fall back to differ
-in width enough to spill text out of a chat bubble. The cost is that a word
-cannot be changed by editing the SVG: change it here and run the script again.
+The social preview is social-preview-light.png and social-preview-dark.png, the card
+shown where a link to the repository is shared. GitHub takes a single image for it,
+uploaded by hand under Settings, General, Social preview. It has the banner's words
+beside a chat.
 
-Keep the chat true to "Your first dinner" in README.md: carbonara is the top
-pick because of the parmesan, not because everything is there (the black
-pepper is missing). The social preview's card is narrower, so NARROW_CHAT
-wraps the same chat into shorter lines, and the script stops if the two differ
-in a word. When any text changes, update the banner's alt text in README.md and
-the <desc> below to match, and upload the social preview again.
+The text is drawn as outlines, shaped with HarfBuzz (kerning included), so the banner
+looks the same everywhere: an SVG shown through <img> cannot load a web font. The cost
+is that a word cannot be changed by editing the SVG: change it here and run the script
+again.
+
+Keep the social preview's chat true to "Your first dinner" in README.md: carbonara is
+the top pick because of the parmesan, not because everything is there (the black
+pepper is missing). When the banner's words or its scene change, update its alt text
+in README.md and DESC below to match. When the social preview changes, upload it again.
 
 Development only, like mypy and coverage: nothing in the plugin imports this.
-It needs fontTools, uharfbuzz, resvg-py and the Inter 4.0 fonts. The committed
-files were drawn with fonttools 4.69.1, uharfbuzz 0.57.0, resvg-py 0.5.0 and
-Debian's fonts-inter 4.0+ds-1. Those redraw the banners byte for byte, and on
-Linux x86-64 the social previews too:
+It needs fontTools, uharfbuzz, resvg-py, the Inter 4.0 fonts, and Shrikhand and Gochi
+Hand from Google Fonts. CONTRIBUTING.md has the commands that install them all. The
+committed files were drawn with fonttools 4.69.1, uharfbuzz 0.57.0, resvg-py 0.5.0 and
+Debian's fonts-inter 4.0+ds-1. Those redraw the banners byte for byte, and on Linux
+x86-64 the social previews too.
 
-    python3 -m venv .venv
-    .venv/bin/pip install fonttools==4.69.1 uharfbuzz==0.57.0 resvg-py==0.5.0
-    .venv/bin/python .github/assets/make_banner.py
-
-Inter comes from `apt install fonts-inter` on Debian and Ubuntu. Elsewhere, use
-the OTF files of the Inter 4.0 release (https://github.com/rsms/inter) and pass
-their folder with --fonts.
-
-Usage: make_banner.py [--fonts DIR] [OUT_DIR]
+Usage: make_banner.py [--fonts DIR]... [OUT_DIR]
 """
 import argparse
+import re
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
+import banner_scene as scene
 import resvg_py
 import uharfbuzz as hb
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 
-DEFAULT_FONT_DIR = Path("/usr/share/fonts/opentype/inter")
+HERE = Path(__file__).resolve().parent
+DEFAULT_FONT_DIRS = [Path("/usr/share/fonts/opentype/inter"), HERE.parents[1] / ".venv/fonts"]
 
 EYEBROW = "HERMES AGENT PLUGIN"
 TITLE = "Meal Manager"
 TAGLINE = "What’s for dinner? Just ask."
 SUB = ["It knows your fridge, your recipes", "and what you ate lately."]
+DESC = {
+    "light": "A Hermes Agent plugin. The girl of the Hermes Agent logo, in an apron that says "
+             "MANAGER and slippers with little wings, reads Mom’s Recipes while the pot in front "
+             "of her is on fire. Without looking, she takes a terrified egg out of the fridge. "
+             "The calendar says pasta, pasta, pasta, NOT pasta.",
+    "dark": "A Hermes Agent plugin. Seen from inside the fridge at three in the morning, the girl "
+            "of the Hermes Agent logo, in a dressing gown, eats leftover pasta from the tub. The "
+            "eggs, the milk and a calendar that says NOT pasta look on.",
+}
 CHAT = [
-    ("user", ["What should I cook tonight?"]),
-    ("bot", ["Spaghetti carbonara, since you", "even have the parmesan."]),
-    ("user", ["Carbonara it is."]),
-    ("bot", ["Enjoy! I’ve logged it. There are", "eggs left for about two more meals."]),
-]
-NARROW_CHAT = [
     ("user", ["What should I cook tonight?"]),
     ("bot", ["Spaghetti carbonara, since", "you even have the parmesan."]),
     ("user", ["Carbonara it is."]),
     ("bot", ["Enjoy! I’ve logged it.", "There are eggs left for", "about two more meals."]),
 ]
 
-# Chat bubble metrics at the banner's text size, in pixels; bigger chat text scales them.
+# Chat bubble metrics at a text size of 21 pixels; bigger chat text scales them.
 BFS, LH, PADX, PADY, GAP, RADIUS, TAIL = 21, 29, 18, 12, 12, 20, 6
 CARD_PAD = 24
 
 
-@dataclass(frozen=True)
-class Layout:
-    """Where everything goes, in pixels. The banner is the reference: k scales the
-    spacing of the text column, the mark and the decoration."""
+# The social preview's layout, in pixels. K scales the spacing of its text column, its mark
+# and its decoration, which were first drawn for a smaller canvas.
+SOCIAL_W, SOCIAL_H, K = 1280, 640, 1.16
+LEFT, RIGHT = 88, 84  # x of the text column, and margin to the right of the chat card
+TITLE_SIZE, TAGLINE_SIZE = 104, 44  # largest sizes; they shrink until they fit beside the card
+CHAT_SIZE = 23
+STAGGER = 44  # room beside the widest bubble, so the turns sit on alternate sides
 
-    w: int
-    h: int
-    corner: int  # radius of the canvas's corners; 0 for a full-bleed card
-    left: int  # x of the text column
-    right: int  # margin to the right of the chat card
-    title: float  # largest title size; it shrinks until it fits beside the card
-    tagline: float  # largest tagline size, likewise
-    k: float
-    chat: list[tuple[str, list[str]]]
-    bubble: float  # chat text size
-    stagger: float  # room beside the widest bubble, so the turns sit on alternate sides
-
-
-BANNER = Layout(w=1280, h=440, corner=28, left=84, right=60, title=86, tagline=36, k=1,
-                chat=CHAT, bubble=21, stagger=56)
-SOCIAL_PREVIEW = Layout(w=1280, h=640, corner=0, left=88, right=84, title=104, tagline=44,
-                        k=1.16, chat=NARROW_CHAT, bubble=23, stagger=44)
-
-PALETTES = {
+SOCIAL_PALETTES = {
     "light": dict(
-        bg="#FBF7F0", border=None, deco1="#F5E8D8", deco2="#E6EFE3",
+        bg="#FBF7F0", deco1="#F5E8D8", deco2="#E6EFE3",
         ink="#1E2B24", tagline="#2E6B4E", muted="#5D6A62", eyebrow="#B4431F",
         mark="#C64524", mark_fg="#FFFFFF",
         card="#FFFFFF", card_stroke="#ECE4D8", shadow="#5A3E28", shadow_opacity=0.10,
         user="#C64524", user_text="#FFFFFF", bot="#F2EDE5", bot_text="#22302A",
     ),
     "dark": dict(
-        bg="#111916", border="#24312B", deco1="#1A2620", deco2="#1C2B23",
+        bg="#111916", deco1="#1A2620", deco2="#1C2B23",
         ink="#F3EEE6", tagline="#8ED1A9", muted="#A7B3AB", eyebrow="#F0916C",
         mark="#C64524", mark_fg="#FFFFFF",
         card="#18231E", card_stroke="#2A3832", shadow="#000000", shadow_opacity=0.35,
         user="#C64524", user_text="#FFFFFF", bot="#243129", bot_text="#E9E4DC",
     ),
+}
+
+
+# The banner: the words on the left, 566 pixels of them by day, and the kitchen on the right.
+BANNER_PALETTES = {
+    "light": dict(eyebrow=scene.GREEN, title=scene.RED, tagline=scene.INK, muted="#5F5445"),
+    "dark": dict(eyebrow=scene.MINT, title=scene.YELLOW, tagline=scene.WHITE, muted="#B7C3CC"),
+}
+FONT_FILES = {
+    "display": "Shrikhand-Regular.ttf", "hand": "GochiHand-Regular.ttf", "black": "Inter-Black.otf",
+    "title": "InterDisplay-ExtraBold.otf", "tag": "InterDisplay-SemiBold.otf",
+    "tagline": "InterDisplay-Bold.otf", "body": "Inter-Regular.otf", "medium": "Inter-Medium.otf",
+    "eyebrow": "Inter-SemiBold.otf",
 }
 
 
@@ -126,7 +123,7 @@ class Face:
         self.glyph_set = tt.getGlyphSet()
         self.order = tt.getGlyphOrder()
         self.paths: dict[int, str] = {}
-        self.cap = tt["OS/2"].sCapHeight / self.upem
+        self.cap = getattr(tt["OS/2"], "sCapHeight", 0) / self.upem
 
     def shape(self, text: str, tracking: float = 0.0):
         """Glyph ids with x positions in font units, and the advance width in font units."""
@@ -157,8 +154,8 @@ class Face:
             tracking: float = 0.0, anchor: str = "start") -> str:
         glyphs, adv = self.shape(text, tracking)
         s = size / self.upem
-        if anchor == "end":
-            x -= adv * s
+        if anchor != "start":
+            x -= adv * s * (0.5 if anchor == "middle" else 1)
         uses = []
         for gid, gx, gy in glyphs:
             if not self.outline(gid):
@@ -188,35 +185,86 @@ def fit(face: Face, text: str, size: float, max_w: float, tracking: float = 0.0)
     return size
 
 
-def build(p: dict, layout: Layout, font_dir: Path) -> str:
-    W, H, k = layout.w, layout.h, layout.k
-    title = Face("t", font_dir / "InterDisplay-ExtraBold.otf")
-    tag = Face("g", font_dir / "InterDisplay-SemiBold.otf")
-    body = Face("b", font_dir / "Inter-Regular.otf")
-    medium = Face("m", font_dir / "Inter-Medium.otf")
-    eyebrow = Face("e", font_dir / "Inter-SemiBold.otf")
+def load(key: str, name: str, font_dirs: list[Path]) -> Face:
+    for folder in font_dirs:
+        if (folder / FONT_FILES[name]).is_file():
+            return Face(key, folder / FONT_FILES[name])
+    sys.exit(f"{FONT_FILES[name]} is not in {', '.join(map(str, font_dirs))}. "
+             "CONTRIBUTING.md says where to get it.")
+
+
+def opening(w: int, h: int, desc: str) -> list[str]:
+    return ['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+            f'width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
+            'role="img" aria-labelledby="title desc">',
+            f'<title id="title">{TITLE}: {TAGLINE}</title>', f'<desc id="desc">{desc}</desc>']
+
+
+def banner(theme: str, font_dirs: list[Path]) -> str:
+    p, W, H = BANNER_PALETTES[theme], scene.W, scene.H
+    faces = {name: load(key, name, font_dirs) for key, name in
+             (("s", "display"), ("h", "hand"), ("k", "black"), ("e", "eyebrow"), ("g", "tagline"),
+              ("b", "body"))}
+
+    def write(face: str, text: str, x: float, y: float, size: float, fill: str,
+              anchor: str = "start") -> str:
+        return faces[face].run(text, x, y, size, fill, anchor=anchor)
+
+    defs, kitchen = (scene.day if theme == "light" else scene.night)(write)
+    x, top = (56, 104) if theme == "light" else (70, 86)
+    size = 97 if theme == "light" else 86
+    lead = size * 0.93
+    words = [faces["eyebrow"].run(f"A {EYEBROW}", x + 3, top, 17, p["eyebrow"], tracking=0.14)]
+    for i, word in enumerate(TITLE.split()):
+        words.append(write("display", word, x, top + size * 0.98 + i * lead, size, p["title"]))
+    y = top + size * 0.98 + lead + size * 0.57
+    words.append(faces["tagline"].run(TAGLINE, x + 3, y, 31, p["tagline"], tracking=-0.01))
+    for i, text in enumerate(SUB):
+        words.append(write("body", text, x + 3, y + 38 + i * 29, 20.5, p["muted"]))
+
+    head = scene.HEAD_FILE.read_text(encoding="utf-8")
+    credit = re.search(r"<!--.*?-->", head, re.S)
+    if not credit:
+        sys.exit(f"{scene.HEAD_FILE} has lost its license.")
+    out = opening(W, H, DESC[theme])
+    out.append(credit.group())
+    out.append(f'<defs><clipPath id="round"><rect width="{W}" height="{H}" rx="28"/></clipPath>'
+               + scene.head_defs() + defs + "".join(f.defs() for f in faces.values()) + "</defs>")
+    out.append(f'<g clip-path="url(#round)"><rect width="{W}" height="{H}" fill="{scene.PAPER}"/>'
+               + kitchen + "".join(words) + "</g>")
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+def social_preview(p: dict, font_dirs: list[Path]) -> str:
+    W, H, k = SOCIAL_W, SOCIAL_H, K
+    title = load("t", "title", font_dirs)
+    tag = load("g", "tag", font_dirs)
+    body = load("b", "body", font_dirs)
+    medium = load("m", "medium", font_dirs)
+    eyebrow = load("e", "eyebrow", font_dirs)
     faces = [title, tag, body, medium, eyebrow]
 
     # Chat card, right-aligned and vertically centred.
-    bfs = layout.bubble
+    bfs = CHAT_SIZE
     c = bfs / BFS
     lh, padx, pady, gap, card_pad = LH * c, PADX * c, PADY * c, GAP * c, CARD_PAD * c
     bubbles = []
-    for who, lines in layout.chat:
+    for who, lines in CHAT:
         face = medium if who == "user" else body
         bw = max(face.width(line, bfs) for line in lines) + 2 * padx
         bh = len(lines) * lh + 2 * pady
         bubbles.append((who, lines, face, bw, bh))
-    inner_w = max(b[3] for b in bubbles) + layout.stagger
+    inner_w = max(b[3] for b in bubbles) + STAGGER
     card_w = inner_w + 2 * card_pad
     card_h = sum(b[4] for b in bubbles) + gap * (len(bubbles) - 1) + 2 * card_pad
-    card_x, card_y = W - layout.right - card_w, (H - card_h) / 2
+    card_x, card_y = W - RIGHT - card_w, (H - card_h) / 2
 
     # Left column: mark + eyebrow, title, tagline, two lines of sub text.
-    left = layout.left
+    left = LEFT
     max_left = card_x - 64 - left
-    t_size = fit(title, TITLE, layout.title, max_left, -0.02)
-    g_size = fit(tag, TAGLINE, layout.tagline, max_left, -0.01)
+    t_size = fit(title, TITLE, TITLE_SIZE, max_left, -0.02)
+    g_size = fit(tag, TAGLINE, TAGLINE_SIZE, max_left, -0.01)
     s_size = 23 * k
     mark = 52 * k
     rows = {
@@ -229,31 +277,18 @@ def build(p: dict, layout: Layout, font_dir: Path) -> str:
     block_h = rows["sub2"] + 6 * k
     y0 = (H - block_h) / 2
 
-    corner = f' rx="{layout.corner}"' if layout.corner else ""
-    out = []
-    out.append('<svg xmlns="http://www.w3.org/2000/svg" '
-               'xmlns:xlink="http://www.w3.org/1999/xlink" '
-               f'width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
-               'role="img" aria-labelledby="title desc">')
-    out.append(f"<title id=\"title\">{TITLE}: {TAGLINE}</title>")
-    out.append('<desc id="desc">A Hermes Agent plugin. In a chat, someone asks what to cook '
-               'tonight, the assistant suggests spaghetti carbonara because the parmesan is in '
-               'the fridge, logs the meal and says there are eggs left for about two more '
-               'meals.</desc>')
+    out = opening(W, H, "A Hermes Agent plugin. In a chat, someone asks what to cook tonight, the "
+                  "assistant suggests spaghetti carbonara because the parmesan is in the fridge, "
+                  "logs the meal and says there are eggs left for about two more meals.")
 
     body_parts = []
-    # Background, decoration clipped to the canvas's corners.
-    body_parts.append(f'<rect width="{W}" height="{H}"{corner} fill="{p["bg"]}"/>')
+    # Background and its decoration.
+    body_parts.append(f'<rect width="{W}" height="{H}" fill="{p["bg"]}"/>')
     body_parts.append('<g clip-path="url(#round)">'
                       f'<circle cx="{num(card_x + card_w * 0.78)}" cy="{num(34 * k)}" '
                       f'r="{num(215 * k)}" fill="{p["deco2"]}"/>'
                       f'<circle cx="{num(card_x + 6 * k)}" cy="{num(card_y + card_h + 4 * k)}" '
                       f'r="{num(92 * k)}" fill="{p["deco1"]}"/></g>')
-    if p["border"] and layout.corner:
-        body_parts.append(f'<rect x="0.75" y="0.75" width="{W - 1.5}" height="{H - 1.5}" '
-                          f'rx="{layout.corner - 0.75:g}" fill="none" stroke="{p["border"]}" '
-                          'stroke-width="1.5"/>')
-
     # Mark: a steaming bowl, drawn on a 52-pixel grid.
     mx, my = left, y0
     scale = f" scale({k:g})" if k != 1 else ""
@@ -296,7 +331,7 @@ def build(p: dict, layout: Layout, font_dir: Path) -> str:
         y += bh + gap
 
     out.append("<defs>"
-               f'<clipPath id="round"><rect width="{W}" height="{H}"{corner}/></clipPath>'
+               f'<clipPath id="round"><rect width="{W}" height="{H}"/></clipPath>'
                '<filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">'
                f'<feDropShadow dx="0" dy="{num(12 * c)}" stdDeviation="{num(16 * c)}" '
                f'flood-color="{p["shadow"]}" flood-opacity="{p["shadow_opacity"]}"/></filter>'
@@ -311,26 +346,23 @@ def build(p: dict, layout: Layout, font_dir: Path) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Draw the README banner and the social preview, light and dark.")
-    parser.add_argument("out_dir", nargs="?", type=Path, default=Path(__file__).resolve().parent,
+    parser.add_argument("out_dir", nargs="?", type=Path, default=HERE,
                         help="where to write the four files (default: this script's folder)")
-    parser.add_argument("--fonts", type=Path, default=DEFAULT_FONT_DIR,
-                        help=f"folder with the Inter 4.0 OTF files (default: {DEFAULT_FONT_DIR})")
+    parser.add_argument("--fonts", type=Path, action="append", default=[], metavar="DIR",
+                        help="folder to look for the fonts in, before "
+                             f"{' and '.join(map(str, DEFAULT_FONT_DIRS))}; repeatable")
     args = parser.parse_args()
+    font_dirs = args.fonts + DEFAULT_FONT_DIRS
 
-    def said(chat: list[tuple[str, list[str]]]) -> list[tuple[str, str]]:
-        return [(who, " ".join(lines)) for who, lines in chat]
-
-    if said(NARROW_CHAT) != said(CHAT):
-        sys.exit("NARROW_CHAT must say what CHAT says, only in shorter lines.")
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    for name, palette in PALETTES.items():
-        svg = build(palette, BANNER, args.fonts)
-        target = args.out_dir / f"banner-{name}.svg"
+    for theme, palette in SOCIAL_PALETTES.items():
+        svg = banner(theme, font_dirs)
+        target = args.out_dir / f"banner-{theme}.svg"
         target.write_text(svg, encoding="utf-8")
         print(f"{target} {len(svg.encode()) / 1024:.1f} KiB", file=sys.stderr)
-        png = resvg_py.svg_to_bytes(svg_string=build(palette, SOCIAL_PREVIEW, args.fonts),
+        png = resvg_py.svg_to_bytes(svg_string=social_preview(palette, font_dirs),
                                     skip_system_fonts=True)
-        target = args.out_dir / f"social-preview-{name}.png"
+        target = args.out_dir / f"social-preview-{theme}.png"
         target.write_bytes(png)
         print(f"{target} {len(png) / 1024:.1f} KiB", file=sys.stderr)
 

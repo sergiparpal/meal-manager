@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
-    <img src=".github/assets/banner-light.svg" width="100%" alt="Meal Manager, a Hermes Agent plugin. What’s for dinner? Just ask. It knows your fridge, your recipes and what you ate lately. In a chat, someone asks “What should I cook tonight?” and the assistant answers “Spaghetti carbonara, since you even have the parmesan.” They reply “Carbonara it is.”, and the assistant says “Enjoy! I’ve logged it. There are eggs left for about two more meals.”">
+    <img src=".github/assets/banner-light.svg" width="100%" alt="Meal Manager, a Hermes Agent plugin. What’s for dinner? Just ask. It knows your fridge, your recipes and what you ate lately. A cartoon of the girl in the Hermes Agent logo, who never changes her expression. By day she reads “Mom’s Recipes” in an apron that says “Manager” while the pot in front of her is on fire, under a calendar that says “pasta, pasta, pasta, NOT pasta”. At three in the morning, in the dark theme, she is at the fridge eating the leftover pasta.">
   </picture>
 </p>
 
@@ -317,3 +317,5 @@ This project is licensed under the **GNU General Public License v3.0**.
 You may copy, distribute and modify the software as long as you track changes/dates in source files. Any modifications to or software including (via compiler) GPL-licensed code must also be made available under the GPL along with build & install instructions.
 
 See the [LICENSE](LICENSE) file for the full license text.
+
+The girl in the banner is the one in the [Hermes Agent](https://github.com/NousResearch/hermes-agent) logo, by Nous Research, used under its MIT license, which is in [`.github/assets/nous-girl.svg`](.github/assets/nous-girl.svg). Meal Manager is a community plugin, not a Nous Research project.
