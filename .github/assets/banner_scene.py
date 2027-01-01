@@ -1,7 +1,9 @@
-"""The two kitchens of the README banner: day() for the light theme, night() for the dark one.
+"""The kitchen by day and at three in the morning, for the README banner and the social preview.
 
-make_banner.py imports this and adds the words on the left. Both scenes are drawn
-here as plain SVG, in the look of a recipe card printed in the seventies: a few flat
+day() and night() are the banner's two themes; day_card() and night_card() are the same
+two jokes for the social preview, which is taller and mostly seen the size of a phone,
+so she is bigger and has fewer things around her. make_banner.py imports this and adds
+the words on the left. All of it is drawn here as plain SVG, in the look of a recipe card printed in the seventies: a few flat
 inks, dots instead of gradients, and colour that sits slightly off its line.
 
 The girl is the one in the Hermes Agent logo. Her head is the official drawing,
@@ -294,11 +296,8 @@ def checkers(y0: float, y1: float, x0: float, dark: str, light: str) -> str:
     return out + flat(tiles, dark) + line(f"M{x0} {y0:g}H{W}", 5)
 
 
-def day(write: Write) -> tuple[str, str]:
-    """She cooks. The defs and the drawing, for the light theme."""
-    defs = (dots("wall", 2.9, YELLOW) + dots("tint", 1.5, YELLOW)
-            + f'<clipPath id="scene"><path d="M566 0H{W}V{H}H566Z"/></clipPath>')
-    x, y = 784, 57
+def cooking(write: Write, x: float, y: float, scale: float = 1) -> str:
+    """She reads, and takes an egg without looking."""
     arm = (limb("M170 226C196 240 214 254 262 262", WHITE)
            + limb("M168 225C178 229 188 236 196 243", RED, 25))
     held_egg = (at(287, 239, egg("panic"), 1.08)
@@ -310,20 +309,11 @@ def day(write: Write) -> tuple[str, str]:
     book = (at(-16, 206, recipe_book(write), 1.12, -7)
             + fingers("M36 268C31 261 25 258 18 257", "M38 276C30 268 22 266 14 266",
                       "M38 283C30 277 23 275 16 276"))
-    wall = f"M566 0H{W}V{FLOOR}H566Z"
-    scene = (flat(wall, "#F6D592") + flat(wall, "url(#wall)")
-             + checkers(FLOOR, H, 566, INK, WHITE)
-             + at(596, 38, calendar(write), 0.88, -3)
-             + at(592, FLOOR - 121, stove(), 0.92) + at(669, FLOOR - 174, burning_pot(), 0.84)
-             + at(1022, FLOOR - 337, fridge(write), 0.92)
-             + at(x, y, girl(dress(write) + reading + arm)) + at(x, y, book + held_egg))
-    return defs, f'<g clip-path="url(#scene)">{scene}</g>' + line(f"M566 0V{H}", 5)
+    return at(x, y, girl(dress(write) + reading + arm), scale) + at(x, y, book + held_egg, scale)
 
 
-def night(write: Write) -> tuple[str, str]:
-    """Three in the morning, seen from the back of the fridge. For the dark theme."""
-    defs = dots("frost", 1.4, WHITE)
-    shelf = 450
+def snacking(write: Write, x: float, y: float, scale: float) -> str:
+    """She eats the leftover pasta from the tub."""
     fork_arm = (limb("M82 232C52 262 34 282 16 262C12 254 12 246 12 236", WHITE)
                 + limb("M88 224C72 238 62 250 54 262", ROBE, 27))
     fork = (limb("M6 262L-2 172", WHITE, 4, 2.5) + at(-4, 158, forkful(), 1.0, -5)
@@ -334,27 +324,86 @@ def night(write: Write) -> tuple[str, str]:
     tub_held = (at(122, 252, tub(write), 1.0, -4)
                 + fingers("M176 262C171 259 166 259 161 260", "M178 271C171 268 165 268 159 270",
                           "M176 280C170 277 164 277 159 279"))
-    x, y, k = 752, 34, 1.42
-    wires = "".join(line(f"M{640 + i * 46} {shelf + 6}L{640 + i * 60} {H - 10}", 3.5)
+    return at(x, y, girl(robe() + tub_arm + fork_arm) + tub_held + fork, scale)
+
+
+def day_defs(height: int, x0: int) -> str:
+    return (dots("wall", 2.9, YELLOW) + dots("tint", 1.5, YELLOW)
+            + f'<clipPath id="scene"><path d="M{x0} 0H{W}V{height}H{x0}Z"/></clipPath>')
+
+
+def wallpaper(height: int, x0: int) -> str:
+    wall = f"M{x0} 0H{W}V{height}H{x0}Z"
+    return flat(wall, "#F6D592") + flat(wall, "url(#wall)")
+
+
+def fridge_frame(height: int, shelf: int, lamp: int) -> str:
+    """The fridge from its back, around whoever opened it, and the shelf in front of us."""
+    wires = "".join(line(f"M{640 + i * 46} {shelf + 6}L{640 + i * 60} {height - 10}", 3.5)
                     for i in range(-14, 15))
     # The fridge's own walls frame the view; the door's rubber seal is the inner line.
     walls = f"M0 0H1280V{shelf}H0ZM40 34V{shelf}H1240V34Z"
-    ceiling = at(604, 34, line("M0 0H74V12Q74 24 62 24H12Q0 24 0 12Z", 4, fill=YELLOW)
+    ceiling = at(lamp, 34, line("M0 0H74V12Q74 24 62 24H12Q0 24 0 12Z", 4, fill=YELLOW)
                  + line("M8 36L-2 48M37 38V54M66 36L76 48", 4, YELLOW))
-    scene = (flat("M0 0H1280V520H0Z", NIGHT) + glow(900, 236, 335)
-             + at(1062, 72, calendar(write), 0.86, 4) + at(664, 156, wall_clock())
-             + at(x, y, girl(robe() + tub_arm + fork_arm) + tub_held + fork, k)
-             + flat(walls, MINT, ' fill-rule="evenodd"')
-             + flat(walls, "url(#frost)", ' fill-rule="evenodd"')
-             + line(f"M40 {shelf}V34H1240V{shelf}M0 0L40 34M1280 0L1240 34", 5)
-             + line(f"M50 {shelf}V44H1230V{shelf}", 3, WHITE) + ceiling
-             + flat(f"M0 {shelf}H1280V520H0Z", MINT) + wires
-             + line(f"M0 {shelf}H1280", 13) + line(f"M0 {shelf}H1280", 5, WHITE))
+    return (flat(walls, MINT, ' fill-rule="evenodd"')
+            + flat(walls, "url(#frost)", ' fill-rule="evenodd"')
+            + line(f"M40 {shelf}V34H1240V{shelf}M0 0L40 34M1280 0L1240 34", 5)
+            + line(f"M50 {shelf}V44H1230V{shelf}", 3, WHITE) + ceiling
+            + flat(f"M0 {shelf}H1280V{height}H0Z", MINT) + wires
+            + line(f"M0 {shelf}H1280", 13) + line(f"M0 {shelf}H1280", 5, WHITE))
+
+
+def day(write: Write) -> tuple[str, str]:
+    """She cooks. The defs and the drawing, for the light theme."""
+    scene = (wallpaper(FLOOR, 566) + checkers(FLOOR, H, 566, INK, WHITE)
+             + at(596, 38, calendar(write), 0.88, -3)
+             + at(592, FLOOR - 121, stove(), 0.92) + at(669, FLOOR - 174, burning_pot(), 0.84)
+             + at(1022, FLOOR - 337, fridge(write), 0.92) + cooking(write, 784, 57))
+    return day_defs(H, 566), f'<g clip-path="url(#scene)">{scene}</g>' + line(f"M566 0V{H}", 5)
+
+
+def night(write: Write) -> tuple[str, str]:
+    """Three in the morning, seen from the back of the fridge. For the dark theme."""
+    shelf = 450
     row = shelf - 5
-    scene += (at(94, row - 25, egg("right"), 1.25) + at(140, row - 25, egg("right"), 1.25)
-              + at(226, row - 16, lemon(), 1.4) + at(348, row - 24, closed_book(write))
-              + at(472, row - 45, jar(), 1.45) + at(564, row - 53, milk(write), 1.5))
-    return defs, scene
+    scene = (flat(f"M0 0H1280V{H}H0Z", NIGHT) + glow(900, 236, 335)
+             + at(1062, 72, calendar(write), 0.86, 4) + at(664, 156, wall_clock())
+             + snacking(write, 752, 34, 1.42) + fridge_frame(H, shelf, 604)
+             + at(94, row - 25, egg("right"), 1.25) + at(140, row - 25, egg("right"), 1.25)
+             + at(226, row - 16, lemon(), 1.4) + at(348, row - 24, closed_book(write))
+             + at(472, row - 45, jar(), 1.45) + at(564, row - 53, milk(write), 1.5))
+    return dots("frost", 1.4, WHITE), scene
+
+
+CARD_H, CARD_SPLIT = 640, 572  # the social preview is as wide as the banner, and taller
+
+
+def day_card(write: Write) -> tuple[str, str]:
+    """She cooks, with the burning pot nearer to us than to her: it has reached the book."""
+    floor, top = 572, 494
+    counter = (printed("M1146 510H1300V700H1146Z", GREEN, 5, 4)
+               + line("M1134 498H1300V516H1134Z", 5, fill=WHITE)
+               + line("M1168 538H1300V592H1168Z", 4) + dot(1236, 565, 6, YELLOW)
+               + at(1172, 472, egg("left"), 1.25) + at(1236, 456, milk(write), 1.16))
+    scene = (wallpaper(floor, CARD_SPLIT) + checkers(floor, CARD_H, CARD_SPLIT, INK, WHITE)
+             + at(1092, 36, calendar(write), 0.84, 4) + cooking(write, 782, 10, 1.4)
+             + at(CARD_SPLIT - 12, top, stove(), 1.3) + at(686, top - 68, burning_pot(), 1.16)
+             + counter)
+    return (day_defs(CARD_H, CARD_SPLIT), f'<g clip-path="url(#scene)">{scene}</g>'
+            + line(f"M{CARD_SPLIT} 0V{CARD_H}", 6))
+
+
+def night_card(write: Write) -> tuple[str, str]:
+    """The same small hours, with the clock under the calendar."""
+    shelf = 560
+    row = shelf - 5
+    scene = (flat(f"M0 0H1280V{CARD_H}H0Z", NIGHT) + glow(880, 290, 335)
+             + at(1066, 78, calendar(write), 0.8, 4) + at(1150, 316, wall_clock(), 1.1)
+             + snacking(write, 672, 46, 1.68) + fridge_frame(CARD_H, shelf, 560)
+             + at(98, row - 29, egg("right"), 1.45) + at(152, row - 29, egg("right"), 1.45)
+             + at(246, row - 18, lemon(), 1.55) + at(378, row - 27, closed_book(write), 1.15)
+             + at(514, row - 50, jar(), 1.6))
+    return dots("frost", 1.4, WHITE), scene
 
 
 def closed_book(write: Write) -> str:
